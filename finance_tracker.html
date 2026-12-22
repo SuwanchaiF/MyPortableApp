@@ -48,6 +48,18 @@
   </style>
 </head>
 <body class="app-body">
+  <!-- Auth Required Overlay (MyPortableApp session guard) -->
+  <div id="auth-gate-overlay" class="pin-overlay d-none">
+    <div class="card border-0 shadow-sm w-100 text-center" style="max-width:360px;">
+      <div class="card-body p-4">
+        <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-4 bg-primary text-white fw-bold fs-3" style="width:54px;height:54px;">฿</div>
+        <h1 class="h5 fw-bold mb-1">กรุณาเข้าสู่ระบบ MyPortableApp</h1>
+        <p class="text-muted small mb-3">ข้อมูลการเงินแยกตามบัญชีผู้ใช้ของใครของมัน กรุณาล็อกอินผ่านหน้า Portal ก่อนเข้าใช้งาน</p>
+        <a href="index.html" class="btn btn-primary w-100 fw-semibold">ไปหน้าเข้าสู่ระบบ Portal</a>
+      </div>
+    </div>
+  </div>
+
   <!-- PIN Lock Overlay -->
   <div id="pin-overlay" class="pin-overlay d-none">
     <div class="card border-0 shadow-sm w-100" style="max-width:360px;">
@@ -81,14 +93,19 @@
   <!-- Top Navbar -->
   <nav class="navbar navbar-dark bg-primary shadow-sm sticky-top">
     <div class="container">
-      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="#" onclick="switchView('dashboard');return false;">
-        <span class="bg-white text-primary rounded-2 px-2 py-0 fw-bold">฿</span>
-        <span>Learn Finance</span>
-      </a>
       <div class="d-flex align-items-center gap-2">
+        <a href="index.html" class="btn btn-sm btn-outline-light" title="กลับหน้าหลัก Portal">&lsaquo; Portal</a>
+        <a class="navbar-brand fw-bold d-flex align-items-center gap-2 me-0" href="#" onclick="switchView('dashboard');return false;">
+          <span class="bg-white text-primary rounded-2 px-2 py-0 fw-bold">฿</span>
+          <span class="d-none d-sm-inline">Learn Finance</span>
+        </a>
+      </div>
+      <div class="d-flex align-items-center gap-1 gap-sm-2">
+        <span id="nav-user-badge" class="badge bg-white bg-opacity-25 text-white fw-normal d-none d-md-inline-flex align-items-center gap-1 py-1 px-2"></span>
         <button type="button" id="btn-top-tax" onclick="switchView('tax')" class="btn btn-sm btn-outline-light fw-semibold">สรุปภาษี</button>
-        <button type="button" id="btn-sync-reload" onclick="loadAllFromSheet(true)" class="btn btn-sm btn-light text-primary fw-semibold" title="ซิงก์ข้อมูลล่าสุดจาก Google Sheets">↻ ซิงก์</button>
+        <button type="button" id="btn-sync-reload" onclick="loadAllFromSheet(true)" class="btn btn-sm btn-light text-primary fw-semibold" title="ซิงก์ข้อมูลล่าสุดจาก Google Sheets">↻</button>
         <button type="button" id="btn-lock-now" onclick="lockAppNow()" class="btn btn-sm btn-outline-light d-none">ล็อก</button>
+        <button type="button" onclick="logoutPortalSession()" class="btn btn-sm btn-outline-light" title="ออกจากระบบ MyPortableApp">ออก</button>
       </div>
     </div>
   </nav>
@@ -473,7 +490,8 @@
               <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-bs-toggle="modal" data-bs-target="#gasSetupModal">วิธีติดตั้ง</button>
             </div>
             <div class="card-body small vstack gap-2">
-              <div class="text-muted">เก็บเฉพาะในเครื่องนี้ (GitHub Pages มีแค่โค้ดเปล่า ไม่มีข้อมูลส่วนตัว)</div>
+              <div id="settings-user-scope" class="alert alert-primary py-1 px-2 mb-0 small"></div>
+              <div class="text-muted">เก็บเฉพาะในเครื่องนี้แยกตามชื่อผู้ใช้ (ไม่ส่งเข้า Firebase และผู้ใช้คนอื่นจะไม่เห็นข้อมูลของคุณ)</div>
               <input type="url" id="cfg-url" class="form-control form-control-sm" placeholder="https://script.google.com/macros/s/.../exec" />
               <input type="password" id="cfg-token" class="form-control form-control-sm" placeholder="Secret Token ที่ตั้งไว้ใน Apps Script" />
               <div class="d-flex gap-2 flex-wrap">
@@ -664,12 +682,62 @@
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
     }
 
+    // ==================== MYPORTABLEAPP SESSION GUARD & PER-USER ISOLATION ====================
+    let portalUser = null;
+    try {
+      const rawUser = localStorage.getItem('vault_auth_user');
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        if (parsed && parsed.username) portalUser = parsed;
+      }
+    } catch (_) {}
+
+    if (!portalUser) {
+      document.getElementById('auth-gate-overlay').classList.remove('d-none');
+      setTimeout(() => { window.location.replace('index.html'); }, 900);
+      return;
+    }
+
+    const activeUsername = String(portalUser.username).trim().toLowerCase();
+    const activeDisplayName = String(portalUser.displayName || portalUser.username);
+    const activeAvatar = String(portalUser.avatar || '👤');
+
+    const navBadge = document.getElementById('nav-user-badge');
+    if (navBadge) navBadge.textContent = `${activeAvatar} ${activeDisplayName}`;
+    const scopeEl = document.getElementById('settings-user-scope');
+    if (scopeEl) scopeEl.innerHTML = `<strong>บัญชีที่ใช้งาน:</strong> ${activeAvatar} ${String(activeDisplayName).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))} (<code>@${activeUsername}</code>) — ข้อมูลแยกเฉพาะผู้ใช้นี้`;
+
     const LS = {
-      url: 'learn_portable_gas_url',
-      token: 'learn_portable_gas_token',
-      gemini: 'learn_portable_gemini_key',
-      pinHash: 'learn_portable_pin_hash',
-      cache: 'learn_portable_cache_v2'
+      url: `learn_fin::${activeUsername}::gas_url`,
+      token: `learn_fin::${activeUsername}::gas_token`,
+      gemini: `learn_fin::${activeUsername}::gemini_key`,
+      pinHash: `learn_fin::${activeUsername}::pin_hash`,
+      cache: `learn_fin::${activeUsername}::cache_v2`
+    };
+
+    // ย้ายค่าเก่า (ก่อนแยกตาม user) มาผูกให้ user คนนี้ครั้งเดียว แล้วลบ key กลางทิ้งไม่ให้ user อื่นเห็น
+    (function migrateLegacyGlobalKeys() {
+      const legacyMap = [
+        ['learn_portable_gas_url', LS.url],
+        ['learn_portable_gas_token', LS.token],
+        ['learn_portable_gemini_key', LS.gemini],
+        ['learn_portable_pin_hash', LS.pinHash],
+        ['learn_portable_cache_v2', LS.cache]
+      ];
+      const hasLegacy = Boolean(localStorage.getItem('learn_portable_gas_url'));
+      if (hasLegacy && !localStorage.getItem(LS.url)) {
+        legacyMap.forEach(([oldK, newK]) => {
+          const v = localStorage.getItem(oldK);
+          if (v !== null) localStorage.setItem(newK, v);
+          localStorage.removeItem(oldK);
+        });
+      }
+    })();
+
+    window.logoutPortalSession = function () {
+      if (!confirm('ออกจากระบบ MyPortableApp ใช่หรือไม่?')) return;
+      localStorage.removeItem('vault_auth_user');
+      window.location.replace('index.html');
     };
 
     const THAI_MONTHS_SHORT = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
