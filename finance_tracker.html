@@ -1,0 +1,2202 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d6efd" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Learn ฿" />
+  <title>Learn Finance — Portable (Google Sheets + Gmail)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous" />
+  <style>
+    :root { --app-bg: #f0f4f8; --bottom-nav-h: 64px; }
+    body.app-body {
+      font-family: "Sarabun", "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+      background: var(--app-bg);
+      min-height: 100vh;
+      padding-bottom: calc(var(--bottom-nav-h) + 18px);
+    }
+    .card { border-radius: 0.85rem; }
+    .summary-card { border-radius: 0.85rem; overflow: hidden; }
+    .summary-income { background: linear-gradient(135deg, #198754, #146c43); }
+    .summary-expense { background: linear-gradient(135deg, #dc3545, #b02a37); }
+    .summary-balance { background: linear-gradient(135deg, #0d6efd, #0a58ca); }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .accounts-strip, .slip-queue-strip { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.25rem; -webkit-overflow-scrolling: touch; }
+    .account-pill { flex: 0 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 0.65rem; padding: 0.45rem 0.75rem; font-size: 0.85rem; cursor: pointer; color: #212529; }
+    .account-pill.active { border-color: #0d6efd; background: #e7f1ff; color: #0a58ca; }
+    .cat-chip { border: 1px solid #dee2e6; background: #f8f9fa; color: #212529; border-radius: 999px; padding: 0.32rem 0.72rem; font-size: 0.84rem; cursor: pointer; }
+    .cat-chip.active { background: #0d6efd; border-color: #0d6efd; color: #fff; font-weight: 600; }
+    .slip-queue-item { flex: 0 0 auto; width: 96px; border: 2px solid #e2e8f0; border-radius: 0.65rem; background: #fff; padding: 0.3rem; text-align: center; cursor: pointer; }
+    .slip-queue-item.active { border-color: #0d6efd; background: #eff6ff; }
+    .slip-thumb { width: 100%; height: 74px; object-fit: cover; border-radius: 0.4rem; display: block; margin-bottom: 0.25rem; }
+    .badge-source { font-weight: 500; font-size: 0.72rem; }
+    .bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; height: var(--bottom-nav-h); background: #fff; border-top: 1px solid #dee2e6; display: grid; grid-template-columns: repeat(4, 1fr); z-index: 1030; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .bottom-nav button { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #6c757d; font-size: 0.78rem; gap: 2px; cursor: pointer; }
+    .bottom-nav button.active { color: #0d6efd; font-weight: 600; }
+    .bottom-nav .nav-icon { font-size: 1.15rem; line-height: 1; }
+    .pin-overlay { position: fixed; inset: 0; background: var(--app-bg); z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #cbd5e1; display: inline-block; }
+    .pin-dot.filled { background: #0d6efd; border-color: #0d6efd; }
+    #global-loading { position: fixed; top: 62px; right: 14px; z-index: 1500; }
+    @media (min-width: 992px) {
+      .bottom-nav { max-width: 520px; margin: 0 auto 12px; border: 1px solid #dee2e6; border-radius: 1rem; box-shadow: 0 4px 18px rgba(0,0,0,0.08); }
+    }
+  </style>
+</head>
+<body class="app-body">
+  <!-- PIN Lock Overlay -->
+  <div id="pin-overlay" class="pin-overlay d-none">
+    <div class="card border-0 shadow-sm w-100" style="max-width:360px;">
+      <div class="card-body p-4 text-center">
+        <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-4 bg-primary text-white fw-bold fs-3" style="width:54px;height:54px;">฿</div>
+        <h1 class="h5 fw-bold mb-1">Learn Finance</h1>
+        <p class="text-muted small mb-2">กรอก PIN 6 หลักเพื่อปลดล็อกเครื่องนี้</p>
+        <div id="pin-err" class="text-danger small mb-2 d-none">PIN ไม่ถูกต้อง</div>
+        <div class="d-flex justify-content-center gap-3 my-3" id="pin-dots">
+          <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+          <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+        </div>
+        <div class="row g-2 mx-auto" style="max-width:250px;">
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="1">1</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="2">2</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="3">3</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="4">4</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="5">5</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="6">6</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="7">7</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="8">8</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="9">9</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 small text-muted" id="pin-clr">ล้าง</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 fs-5 fw-semibold pin-k" data-k="0">0</button></div>
+          <div class="col-4"><button class="btn btn-light border w-100 py-2 small text-muted" id="pin-del">ลบ</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navbar -->
+  <nav class="navbar navbar-dark bg-primary shadow-sm sticky-top">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="#" onclick="switchView('dashboard');return false;">
+        <span class="bg-white text-primary rounded-2 px-2 py-0 fw-bold">฿</span>
+        <span>Learn Finance</span>
+      </a>
+      <div class="d-flex align-items-center gap-2">
+        <button type="button" id="btn-top-tax" onclick="switchView('tax')" class="btn btn-sm btn-outline-light fw-semibold">สรุปภาษี</button>
+        <button type="button" id="btn-sync-reload" onclick="loadAllFromSheet(true)" class="btn btn-sm btn-light text-primary fw-semibold" title="ซิงก์ข้อมูลล่าสุดจาก Google Sheets">↻ ซิงก์</button>
+        <button type="button" id="btn-lock-now" onclick="lockAppNow()" class="btn btn-sm btn-outline-light d-none">ล็อก</button>
+      </div>
+    </div>
+  </nav>
+
+  <div id="global-loading" class="badge text-bg-dark py-2 px-3 shadow d-none">กำลังซิงก์ Google Sheets...</div>
+
+  <main class="container py-3 py-md-4">
+    <!-- Banner if not connected yet -->
+    <div id="setup-needed-banner" class="alert alert-warning d-none py-2 px-3 small d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span><strong>ยังไม่ได้เชื่อม Google Sheets:</strong> ไปที่แท็บ <strong>ตั้งค่า</strong> เพื่อใส่ Web App URL + Secret Token (ข้อมูลส่วนตัวเก็บใน Google Sheet ของคุณเอง)</span>
+      <button type="button" class="btn btn-sm btn-warning fw-semibold text-dark" onclick="switchView('settings')">ตั้งค่าเลย</button>
+    </div>
+
+    <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="app-view">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-sm bg-white border" onclick="shiftMonth(-1)">&lsaquo;</button>
+          <span id="dash-month-label" class="fw-bold fs-5 px-1">-</span>
+          <button type="button" class="btn btn-sm bg-white border" onclick="shiftMonth(1)">&rsaquo;</button>
+          <button type="button" id="btn-this-month" class="btn btn-sm btn-outline-primary d-none" onclick="goThisMonth()">เดือนนี้</button>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="openTxModal()">+ เพิ่มรายการ</button>
+      </div>
+
+      <div class="row g-2 g-md-3 mb-3">
+        <div class="col-4">
+          <div class="card border-0 shadow-sm summary-card summary-income text-white h-100">
+            <div class="card-body p-2 p-md-3">
+              <div class="small opacity-75">รายรับ</div>
+              <div id="sum-income" class="fs-6 fs-md-4 fw-bold tabular-nums">+0.00</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="card border-0 shadow-sm summary-card summary-expense text-white h-100">
+            <div class="card-body p-2 p-md-3">
+              <div class="small opacity-75">รายจ่าย</div>
+              <div id="sum-expense" class="fs-6 fs-md-4 fw-bold tabular-nums">-0.00</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="card border-0 shadow-sm summary-card summary-balance text-white h-100">
+            <div class="card-body p-2 p-md-3">
+              <div class="small opacity-75">คงเหลือเดือนนี้</div>
+              <div id="sum-balance" class="fs-6 fs-md-4 fw-bold tabular-nums">0.00</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="dash-accounts-strip" class="accounts-strip mb-3"></div>
+
+      <div id="uncat-banner" class="alert alert-warning border-warning-subtle d-none align-items-center justify-content-between gap-2 py-2 px-3 mb-3">
+        <div class="small"><strong>รอจัดหมวด <span id="uncat-count">0</span> รายการ</strong> <span class="text-muted d-none d-sm-inline">(แตะจัดหมวดไวได้ทันที)</span></div>
+        <button type="button" class="btn btn-sm btn-warning fw-semibold text-dark flex-shrink-0" onclick="openUncatModal()">จัดหมวดเลย</button>
+      </div>
+
+      <!-- Quick-Add -->
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="small fw-semibold">จดด่วนบรรทัดเดียว (Quick-Add)</span>
+            <span class="small text-muted">เช่น <code>-65 กาแฟ</code> หรือ <code>+1200 ขายของ</code></span>
+          </div>
+          <form id="quick-add-form" class="row g-2 align-items-center">
+            <div class="col-12 col-sm-6"><input type="text" id="quick-input" class="form-control form-control-sm" placeholder="-65 กาแฟ, +1500 ขายของ..." autocomplete="off" /></div>
+            <div class="col-7 col-sm-4"><select id="quick-account" class="form-select form-select-sm"></select></div>
+            <div class="col-5 col-sm-2"><button type="submit" class="btn btn-sm btn-primary w-100 fw-semibold">เพิ่ม</button></div>
+          </form>
+          <div id="quick-preview" class="small text-muted mt-1"></div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white border-bottom-0 pt-3 pb-1 d-flex justify-content-between align-items-center">
+              <span class="fw-semibold small">รายจ่ายแยกหมวดหมู่</span>
+              <span class="text-muted small">ไม่นับยอดโอนย้าย</span>
+            </div>
+            <div class="card-body pt-2" id="cat-chart-body">
+              <div class="row align-items-center g-3">
+                <div class="col-5"><canvas id="chart-expense-cat" height="160"></canvas></div>
+                <div class="col-7"><div id="cat-bars" class="vstack gap-2 small"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white border-bottom-0 pt-3 pb-1"><span class="fw-semibold small">เทียบรายรับ–รายจ่าย 6 เดือนย้อนหลัง</span></div>
+            <div class="card-body pt-2"><canvas id="chart-trend" height="165"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transaction List -->
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="fw-semibold small">รายการเดือนนี้</span>
+            <span id="tx-list-count" class="badge text-bg-light text-muted">0</span>
+          </div>
+          <div class="btn-group btn-group-sm" id="dash-filter-group">
+            <button type="button" class="btn btn-primary" data-f="all">ทั้งหมด</button>
+            <button type="button" class="btn btn-outline-secondary" data-f="income">รับ</button>
+            <button type="button" class="btn btn-outline-secondary" data-f="expense">จ่าย</button>
+            <button type="button" class="btn btn-outline-secondary" data-f="transfer">โอนย้าย</button>
+            <button type="button" class="btn btn-outline-secondary" data-f="uncategorized">รอจัดหมวด</button>
+          </div>
+        </div>
+        <div class="list-group list-group-flush" id="tx-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: MULTI-SLIP READER ==================== -->
+    <section id="view-slip" class="app-view d-none">
+      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h1 class="h5 fw-bold mb-0">สแกนสลิปโอนเงิน (แนบได้ทีละหลายใบ)</h1>
+        <span id="ocr-mode-badge" class="badge text-bg-light border text-muted">-</span>
+      </div>
+
+      <div id="slip-queue-panel" class="card border-0 shadow-sm mb-3 d-none">
+        <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="small"><span class="fw-semibold" id="queue-title">คิวสลิป</span> <span class="text-muted ms-2" id="queue-stats"></span></div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button type="button" id="btn-save-all-queue" class="btn btn-sm btn-success fw-semibold" disabled>บันทึกทั้งหมดที่พร้อม (0)</button>
+            <button type="button" id="btn-clear-queue" class="btn btn-sm btn-outline-secondary">ล้างคิว</button>
+          </div>
+        </div>
+        <div class="card-body p-2">
+          <div id="slip-queue-strip" class="slip-queue-strip"></div>
+          <div id="queue-batch-result" class="alert alert-success py-2 px-3 small mt-2 mb-0 d-none"></div>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-lg-5">
+          <div class="card border-0 shadow-sm">
+            <div class="card-body text-center p-3">
+              <label for="slip-file" class="d-block p-4 border border-2 border-dashed rounded-3 bg-light" style="cursor:pointer;">
+                <div class="fw-semibold mb-1">แตะเพื่อเลือกรูปสลิป (เลือกได้หลายใบพร้อมกัน)</div>
+                <div class="small text-muted">อ่าน QR กันซ้ำ + แกะยอดเงินบนเครื่องคุณ (ไม่เก็บรูปลงเซิร์ฟเวอร์)</div>
+                <input type="file" id="slip-file" accept="image/*" multiple class="d-none" />
+              </label>
+              <div id="slip-progress" class="alert alert-info py-2 px-3 small mt-3 d-none"></div>
+              <div id="slip-dup-alert" class="alert alert-warning py-2 px-3 small mt-3 text-start d-none"></div>
+              <div id="slip-detect-alert" class="alert alert-light border py-2 px-3 small mt-3 text-start d-none"></div>
+              <div id="slip-preview-wrap" class="mt-3 d-none">
+                <div class="d-flex justify-content-between small text-muted mb-1"><span id="slip-active-filename" class="text-truncate"></span><span id="slip-active-pos" class="flex-shrink-0 ms-2"></span></div>
+                <img id="slip-preview-img" alt="ตัวอย่างสลิป" class="img-fluid rounded-3 border" style="max-height:340px;" />
+                <div class="mt-2 d-flex justify-content-center gap-2 flex-wrap">
+                  <button type="button" id="btn-prev-slip" class="btn btn-sm btn-outline-secondary d-none">&lsaquo; ก่อนหน้า</button>
+                  <button type="button" id="btn-reocr-offline" class="btn btn-sm btn-outline-secondary">อ่านใบนี้ใหม่ (Offline)</button>
+                  <button type="button" id="btn-next-slip" class="btn btn-sm btn-outline-secondary d-none">ถัดไป &rsaquo;</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-7">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+              <span class="fw-semibold small">ตรวจทานและจัดหมวดหมู่ (แตะ 1 ทีจบ)</span>
+              <span id="slip-ref-display" class="small font-monospace text-muted">Ref: -</span>
+            </div>
+            <div class="card-body small">
+              <form id="slip-save-form">
+                <input type="hidden" id="slip-trans-ref" value="" />
+                <div class="btn-group w-100 mb-3">
+                  <input type="radio" class="btn-check" name="slip_type" id="st-expense" value="expense" checked /><label class="btn btn-outline-danger btn-sm" for="st-expense">รายจ่าย (เราโอนออก)</label>
+                  <input type="radio" class="btn-check" name="slip_type" id="st-income" value="income" /><label class="btn btn-outline-success btn-sm" for="st-income">รายรับ (รับโอนเข้า)</label>
+                  <input type="radio" class="btn-check" name="slip_type" id="st-transfer" value="transfer" /><label class="btn btn-outline-secondary btn-sm" for="st-transfer">โอนบัญชีตัวเอง</label>
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-6"><label class="form-label mb-1">จำนวนเงิน (บาท)</label><input type="text" inputmode="decimal" id="slip-amount" class="form-control form-control-sm fw-bold" placeholder="0.00" required /></div>
+                  <div class="col-6"><label class="form-label mb-1">วันที่</label><input type="date" id="slip-date" class="form-control form-control-sm" required /></div>
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-6"><label class="form-label mb-1" id="slip-lbl-acc">บัญชีของเรา</label><select id="slip-account" class="form-select form-select-sm"></select></div>
+                  <div class="col-6 d-none" id="slip-wrap-to-acc"><label class="form-label mb-1">เข้าบัญชีปลายทาง</label><select id="slip-to-account" class="form-select form-select-sm"></select></div>
+                  <div class="col-6" id="slip-wrap-time"><label class="form-label mb-1">เวลาบนสลิป</label><input type="time" id="slip-time" class="form-control form-control-sm" /></div>
+                </div>
+                <div class="mb-2"><label class="form-label mb-1">คู่โอน / ชื่อร้าน</label><input type="text" id="slip-counterparty" class="form-control form-control-sm" placeholder="ชื่อผู้รับ หรือผู้โอน" /></div>
+                <div class="mb-2"><label class="form-label mb-1">บันทึกช่วยจำ (ถ้ามี)</label><input type="text" id="slip-note" class="form-control form-control-sm" placeholder="สลิปไม่มีโน้ตเว้นว่างได้เลย" /></div>
+                <div class="mb-3" id="slip-cat-section">
+                  <div class="d-flex justify-content-between align-items-center mb-1"><label class="form-label mb-0">แตะเลือกหมวดหมู่ (1 ทีจบ)</label><span id="slip-memory-badge" class="small text-success fw-semibold"></span></div>
+                  <input type="hidden" id="slip-category-id" value="" />
+                  <div id="slip-cat-chips" class="d-flex flex-wrap gap-1 mb-2"></div>
+                  <div class="form-check p-2 ps-4 rounded bg-light"><input class="form-check-input" type="checkbox" id="slip-remember" checked /><label class="form-check-label" for="slip-remember">จำคู่โอนนี้ไว้ใช้ครั้งหน้า</label></div>
+                </div>
+                <div class="d-flex gap-2">
+                  <button type="submit" id="btn-slip-save" class="btn btn-primary btn-sm flex-grow-1 py-2 fw-semibold">บันทึกใบนี้</button>
+                  <button type="button" id="btn-slip-defer" class="btn btn-outline-secondary btn-sm py-2">ลงไว้ก่อน (จัดหมวดทีหลัง)</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: STATEMENT & GMAIL SYNC ==================== -->
+    <section id="view-import" class="app-view d-none">
+      <h1 class="h5 fw-bold mb-3">นำเข้า Statement &amp; Sync อีเมล Gmail</h1>
+      <div class="row g-3">
+        <div class="col-lg-5">
+          <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body small py-2">
+              <label class="form-label fw-semibold mb-1" for="imp-account">บัญชีปลายทางที่จะนำเข้า</label>
+              <select id="imp-account" class="form-select form-select-sm"></select>
+            </div>
+          </div>
+
+          <div class="card border-0 shadow-sm mb-3 border-start border-4 border-primary">
+            <div class="card-header bg-white fw-semibold py-2 small">1. ดึงเมลแจ้งเตือนจาก Gmail</div>
+            <div class="card-body small vstack gap-2">
+              <div class="row g-2 align-items-center">
+                <div class="col-5">
+                  <select id="gmail-days" class="form-select form-select-sm">
+                    <option value="7">7 วันล่าสุด</option>
+                    <option value="14" selected>14 วันล่าสุด</option>
+                    <option value="30">1 เดือน (30 วัน)</option>
+                    <option value="90">3 เดือน (90 วัน)</option>
+                    <option value="180">6 เดือน</option>
+                    <option value="365">1 ปี (365 วัน)</option>
+                    <option value="730">2 ปี</option>
+                    <option value="0">ทั้งหมดใน Gmail</option>
+                  </select>
+                </div>
+                <div class="col-7"><button type="button" id="btn-gmail-sync" class="btn btn-sm btn-primary w-100 fw-semibold">ดึงรายการใหม่จาก Gmail</button></div>
+              </div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="gmail-include-synced" /><label class="form-check-label text-muted" for="gmail-include-synced">รวมเมลที่เคยติดป้าย LearnSynced</label></div>
+            </div>
+          </div>
+
+          <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white fw-semibold py-2 small">2. นำเข้าไฟล์ e-Statement (PDF / CSV / Excel)</div>
+            <div class="card-body small vstack gap-2">
+              <div>
+                <label class="form-label mb-1">รหัสผ่านไฟล์ PDF (ถ้าธนาคารล็อก)</label>
+                <div class="input-group input-group-sm">
+                  <input type="password" id="imp-pdf-pass" class="form-control" placeholder="เช่น DDMMYYYY (ค.ศ. 8 หลัก)" />
+                  <button type="button" id="btn-reparse-file" class="btn btn-outline-primary d-none">อ่านไฟล์อีกครั้ง</button>
+                </div>
+              </div>
+              <input type="file" id="imp-file" accept=".csv,.xlsx,.xls,.pdf" class="form-control form-control-sm" />
+              <div id="imp-status" class="alert alert-info py-2 px-3 small mb-0 d-none"></div>
+            </div>
+          </div>
+
+          <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white fw-semibold py-2 small">3. วางข้อความแจ้งเตือนเงินเข้า / Email</div>
+            <div class="card-body small">
+              <textarea id="imp-paste" rows="3" class="form-control form-control-sm mb-2" placeholder="21/12/2026 09:30 เงินเข้า +1,500.00 บาท จากลูกค้า"></textarea>
+              <button type="button" id="btn-parse-paste" class="btn btn-sm btn-outline-primary w-100">แยกข้อความเพื่อตรวจสอบ</button>
+            </div>
+          </div>
+
+          <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white fw-semibold py-2 small">4. จับคู่โอนระหว่างบัญชีตัวเองอัตโนมัติ</div>
+            <div class="card-body small vstack gap-2">
+              <button type="button" id="btn-imp-match-transfers" class="btn btn-sm btn-outline-success w-100 fw-semibold">สแกน &amp; รวมคู่โอนระหว่างบัญชี</button>
+              <div id="imp-match-result" class="small d-none"></div>
+            </div>
+          </div>
+
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-semibold py-2 small">ประวัตินำเข้า (Rollback ได้)</div>
+            <div id="imp-batches-list" class="list-group list-group-flush small"></div>
+          </div>
+        </div>
+
+        <div class="col-lg-7">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+              <span class="fw-semibold small">ตรวจทานและจับคู่ก่อนบันทึก (Reconcile)</span>
+              <span id="imp-summary-badge" class="badge text-bg-light border text-muted">รอข้อมูลนำเข้า</span>
+            </div>
+            <div class="card-body p-0">
+              <div id="imp-empty" class="text-center text-muted small py-5 px-3">กดดึงเมลจาก Gmail หรือเลือกไฟล์ PDF/CSV Statement ด้านซ้าย<br>ระบบจะเทียบกับรายการเดิมเพื่อกันซ้ำอัตโนมัติ</div>
+              <div id="imp-preview-wrap" class="d-none">
+                <div class="table-responsive" style="max-height:500px;">
+                  <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light sticky-top"><tr><th style="width:32px;"><input type="checkbox" id="imp-check-all" checked /></th><th>วันที่</th><th>รายละเอียด</th><th class="text-end">จำนวนเงิน</th><th>หมวด / สถานะ</th></tr></thead>
+                    <tbody id="imp-tbody"></tbody>
+                  </table>
+                </div>
+                <div class="p-3 bg-light border-top d-flex justify-content-between align-items-center gap-2">
+                  <span id="imp-commit-hint" class="small text-muted"></span>
+                  <button type="button" id="btn-imp-commit" class="btn btn-sm btn-primary fw-semibold px-4">ยืนยันนำเข้า</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: TAX SUMMARY (มาตรา 3 สัตตรส) ==================== -->
+    <section id="view-tax" class="app-view d-none">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h1 class="h5 fw-bold mb-0">สรุปภาษีรายปี &amp; ชี้แจงสรรพากร</h1>
+          <div class="small text-muted">ประมวลรัษฎากร มาตรา 3 สัตตรส (1 ม.ค.–31 ธ.ค.)</div>
+        </div>
+        <select id="tax-year-sel" class="form-select form-select-sm" style="width:auto;" onchange="renderTax()"></select>
+      </div>
+
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-1">
+          <span class="fw-semibold small">1. มิเตอร์เกณฑ์ธนาคารส่งข้อมูลสรรพากร (แยกต่อธนาคาร)</span>
+          <span class="small text-muted">เกณฑ์: ≥ 3,000 ครั้ง หรือ (≥ 400 ครั้ง และ ≥ 2 ล้าน)</span>
+        </div>
+        <div class="card-body small"><div id="tax-epayment-row" class="row g-3"></div></div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-lg-7">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-2 fw-semibold small">2. ตารางกระทบยอดชี้แจงสรรพากร (Bank Inflow → เงินได้จริง)</div>
+            <div class="list-group list-group-flush small">
+              <div class="list-group-item bg-light d-flex justify-content-between align-items-center py-3">
+                <div><div class="fw-semibold">A. ยอดเงินเข้าทั้งหมดในปีภาษี</div><div class="text-muted">รวมรายรับทั้งหมด + ยอดโอนเข้าจากบัญชีตัวเอง</div></div>
+                <div id="tax-a" class="fs-6 fw-bold tabular-nums">0.00 ฿</div>
+              </div>
+              <div class="list-group-item py-3">
+                <div class="d-flex justify-content-between align-items-center">
+                  <div>
+                    <div class="fw-medium">B. หัก: โอนระหว่างบัญชีตัวเอง (<span id="tax-trf-cnt">0</span> รายการ)</div>
+                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-bs-toggle="collapse" data-bs-target="#tax-trf-collapse">ดูรายการคู่หลักฐาน</button>
+                  </div>
+                  <div id="tax-b" class="fw-semibold tabular-nums text-secondary">-0.00 ฿</div>
+                </div>
+                <div class="collapse mt-2" id="tax-trf-collapse"><div id="tax-trf-list" class="p-2 rounded bg-light border" style="max-height:200px;overflow:auto;"></div></div>
+              </div>
+              <div class="list-group-item d-flex justify-content-between align-items-center py-3">
+                <div><div class="fw-medium">C. หัก: ไม่ใช่เงินได้ (Non-Taxable)</div><div class="text-muted">หมวด "ไม่ใช่เงินได้ / โอนคืน / รับฝาก / ยืมคืน"</div></div>
+                <div id="tax-c" class="fw-semibold tabular-nums text-secondary">-0.00 ฿</div>
+              </div>
+              <div class="list-group-item bg-success-subtle d-flex justify-content-between align-items-center py-3">
+                <div><div class="fw-bold text-success fs-6">D. เงินได้พึงประเมินสุทธิ (A − B − C)</div><div class="text-muted" id="tax-exp-sub">รายจ่ายจริงทั้งปี: 0.00 ฿</div></div>
+                <div id="tax-d" class="fs-5 fw-bold text-success tabular-nums">0.00 ฿</div>
+              </div>
+            </div>
+            <div class="card-body small">
+              <div class="fw-semibold mb-2">แยกตามหมวดหมู่เงินได้:</div>
+              <div id="tax-cat-list" class="vstack gap-2"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-5 vstack gap-3">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-2 fw-semibold small">3. ส่งออกหลักฐาน CSV (เปิดใน Excel ภาษาไทยไม่เพี้ยน)</div>
+            <div class="card-body small vstack gap-2">
+              <button type="button" onclick="exportTaxCsv('inflow')" class="btn btn-sm btn-outline-success text-start"><strong>CSV รายการเงินเข้า + เหตุผลชี้แจงสรรพากร</strong></button>
+              <button type="button" onclick="exportTaxCsv('transfers')" class="btn btn-sm btn-outline-secondary text-start"><strong>CSV คู่หลักฐานโอนระหว่างบัญชี (transfer)</strong></button>
+              <button type="button" onclick="exportTaxCsv('all')" class="btn btn-sm btn-outline-primary text-start"><strong>CSV รายการรับ–จ่ายทั้งหมดทั้งปี</strong></button>
+            </div>
+          </div>
+          <div class="alert alert-light border small text-muted mb-0">
+            <strong>หมายเหตุ:</strong> เวลายื่น ภ.ง.ด.90/91 ให้เทียบตัวเลขกับหนังสือรับรอง 50 ทวิ และเก็บไฟล์ Statement PDF ต้นฉบับจากธนาคารไว้คู่กันเสมอ
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: SETTINGS ==================== -->
+    <section id="view-settings" class="app-view d-none">
+      <h1 class="h5 fw-bold mb-3">ตั้งค่าระบบ (เชื่อมต่อ Google Sheets &amp; บัญชี)</h1>
+      <div class="row g-3">
+        <!-- Connection Card -->
+        <div class="col-lg-6">
+          <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+            <div class="card-header bg-white fw-semibold py-2 small d-flex justify-content-between align-items-center">
+              <span>1. เชื่อมต่อ Google Sheets + Gmail (Apps Script v2.0)</span>
+              <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-bs-toggle="modal" data-bs-target="#gasSetupModal">วิธีติดตั้ง</button>
+            </div>
+            <div class="card-body small vstack gap-2">
+              <div class="text-muted">เก็บเฉพาะในเครื่องนี้ (GitHub Pages มีแค่โค้ดเปล่า ไม่มีข้อมูลส่วนตัว)</div>
+              <input type="url" id="cfg-url" class="form-control form-control-sm" placeholder="https://script.google.com/macros/s/.../exec" />
+              <input type="password" id="cfg-token" class="form-control form-control-sm" placeholder="Secret Token ที่ตั้งไว้ใน Apps Script" />
+              <div class="d-flex gap-2 flex-wrap">
+                <button type="button" id="btn-cfg-save" class="btn btn-sm btn-primary fw-semibold">บันทึก &amp; โหลดข้อมูล</button>
+                <button type="button" id="btn-cfg-test" class="btn btn-sm btn-outline-success">ทดสอบเชื่อมต่อ</button>
+                <button type="button" id="btn-cfg-copy-bundle" class="btn btn-sm btn-outline-secondary">คัดลอกชุดตั้งค่าไปใส่มือถือ</button>
+              </div>
+              <div id="cfg-status" class="small"></div>
+
+              <div class="border-top pt-2 mt-1">
+                <div class="fw-semibold mb-1">วางชุดตั้งค่าจากอีกเครื่อง (ตั้งค่ามือถือใน 1 คลิก)</div>
+                <div class="input-group input-group-sm">
+                  <input type="text" id="cfg-paste-bundle" class="form-control" placeholder="วางข้อความที่คัดลอกจากคอมแล้วกดนำเข้า" />
+                  <button type="button" id="btn-cfg-apply-bundle" class="btn btn-outline-primary">นำเข้า</button>
+                </div>
+              </div>
+
+              <div class="border-top pt-2 mt-1">
+                <div class="fw-semibold mb-1">ย้ายข้อมูลจาก XAMPP (ไฟล์ JSON Backup) ขึ้น Google Sheets</div>
+                <input type="file" id="seed-json-file" accept=".json" class="form-control form-control-sm" />
+                <div id="seed-json-status" class="small text-muted mt-1">ใช้ไฟล์ <code>learn_export_744_rows.json</code> เพื่อยก 744 รายการขึ้น Google Sheets ทันที</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PIN & Gemini Key -->
+        <div class="col-lg-6">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-semibold py-2 small">2. ความปลอดภัย (PIN เครื่องนี้) &amp; ตัวอ่านสลิป</div>
+            <div class="card-body small vstack gap-3">
+              <div class="p-2 border rounded-3 bg-light">
+                <div class="fw-semibold mb-1">PIN 6 หลักสำหรับล็อกแอปบนเครื่องนี้ (ไม่บังคับ)</div>
+                <div class="input-group input-group-sm">
+                  <input type="password" inputmode="numeric" maxlength="6" id="cfg-pin" class="form-control" placeholder="ตั้ง PIN 6 หลัก" />
+                  <button type="button" id="btn-pin-save" class="btn btn-primary">ตั้ง PIN</button>
+                  <button type="button" id="btn-pin-clear" class="btn btn-outline-danger">ปิด PIN</button>
+                </div>
+                <div id="pin-cfg-status" class="text-muted mt-1"></div>
+              </div>
+
+              <div class="p-2 border rounded-3 bg-light">
+                <div class="fw-semibold mb-1">Gemini API Key (BYOK — เก็บเฉพาะในเครื่องนี้)</div>
+                <div class="input-group input-group-sm">
+                  <input type="password" id="cfg-gemini" class="form-control" placeholder="AIza... (เว้นว่าง = ใช้ Offline ฟรี)" />
+                  <button type="button" id="btn-gemini-save" class="btn btn-primary">บันทึก</button>
+                  <button type="button" id="btn-gemini-clear" class="btn btn-outline-secondary">ล้าง</button>
+                </div>
+                <div id="gemini-cfg-status" class="text-success mt-1"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Accounts Manager -->
+        <div class="col-lg-6">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-semibold py-2 small">3. บัญชีของฉัน (ใช้เทียบสลิป &amp; ยอดคงเหลือ)</div>
+            <div class="card-body small">
+              <div id="settings-accounts-list" class="vstack gap-2 mb-3"></div>
+              <form id="add-account-form" class="border-top pt-2 row g-2">
+                <div class="col-12 fw-semibold">+ เพิ่มบัญชีใหม่</div>
+                <div class="col-6"><input type="text" name="name" class="form-control form-control-sm" placeholder="ชื่อบัญชี" required /></div>
+                <div class="col-6">
+                  <select name="bank_code" class="form-select form-select-sm">
+                    <option value="KBANK">กสิกรไทย (KBANK)</option><option value="SCB">ไทยพาณิชย์ (SCB)</option>
+                    <option value="KTB">กรุงไทย (KTB)</option><option value="BBL">กรุงเทพ (BBL)</option>
+                    <option value="TTB">ทีทีบี (TTB)</option><option value="BAY">กรุงศรี (BAY)</option>
+                    <option value="GSB">ออมสิน (GSB)</option><option value="CASH">เงินสด (CASH)</option>
+                  </select>
+                </div>
+                <div class="col-4"><input type="text" name="account_suffix" class="form-control form-control-sm" placeholder="เลขท้าย 4 หลัก" /></div>
+                <div class="col-4"><input type="text" name="opening_balance" class="form-control form-control-sm" placeholder="ยอดยกมา 0" /></div>
+                <div class="col-4"><button type="submit" class="btn btn-sm btn-outline-primary w-100">เพิ่มบัญชี</button></div>
+                <div class="col-12"><input type="text" name="owner_aliases" class="form-control form-control-sm" placeholder="ชื่อที่ขึ้นบนสลิป คั่นด้วย ," /></div>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- Categories & Counterparty Rules -->
+        <div class="col-lg-6">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-semibold py-2 small">4. หมวดหมู่ &amp; กฎจำคู่โอนอัตโนมัติ</div>
+            <div class="card-body small">
+              <div class="fw-semibold mb-1">คู่โอนที่จำไว้:</div>
+              <div id="settings-cp-list" class="vstack gap-1 mb-3" style="max-height:150px;overflow:auto;"></div>
+              <div class="fw-semibold border-top pt-2 mb-2">หมวดหมู่ทั้งหมด:</div>
+              <div id="settings-cat-list" class="d-flex flex-wrap gap-1 mb-3"></div>
+              <form id="add-cat-form" class="row g-2">
+                <div class="col-5"><input type="text" name="name" class="form-control form-control-sm" placeholder="ชื่อหมวดใหม่" required /></div>
+                <div class="col-3"><select name="type" class="form-select form-select-sm"><option value="expense">รายจ่าย</option><option value="income">รายรับ</option></select></div>
+                <div class="col-2"><input type="color" name="color" value="#0d6efd" class="form-control form-control-sm form-control-color w-100" /></div>
+                <div class="col-2"><button type="submit" class="btn btn-sm btn-outline-primary w-100">เพิ่ม</button></div>
+                <div class="col-12"><input type="text" name="keywords" class="form-control form-control-sm" placeholder="คีย์เวิร์ดเดาหมวด คั่นด้วย ," /></div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="bottom-nav">
+    <button type="button" id="bnav-dashboard" class="active" onclick="switchView('dashboard')"><span class="nav-icon">&#9776;</span><span>หน้าหลัก</span></button>
+    <button type="button" id="bnav-slip" onclick="switchView('slip')"><span class="nav-icon">&#9635;</span><span>สแกนสลิป</span></button>
+    <button type="button" id="bnav-import" onclick="switchView('import')"><span class="nav-icon">&#8682;</span><span>Statement</span></button>
+    <button type="button" id="bnav-settings" onclick="switchView('settings')"><span class="nav-icon">&#9881;</span><span>ตั้งค่า</span></button>
+  </nav>
+
+  <!-- Modal: Add/Edit Transaction -->
+  <div class="modal fade" id="txModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <form id="tx-modal-form">
+          <div class="modal-header py-2"><h2 class="modal-title h6 fw-bold" id="tx-modal-title">เพิ่มรายการ</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+          <div class="modal-body small">
+            <input type="hidden" id="tx-id" value="" />
+            <div class="btn-group w-100 mb-3">
+              <input type="radio" class="btn-check" name="m_type" id="m-type-expense" value="expense" checked /><label class="btn btn-outline-danger btn-sm" for="m-type-expense">รายจ่าย</label>
+              <input type="radio" class="btn-check" name="m_type" id="m-type-income" value="income" /><label class="btn btn-outline-success btn-sm" for="m-type-income">รายรับ</label>
+              <input type="radio" class="btn-check" name="m_type" id="m-type-transfer" value="transfer" /><label class="btn btn-outline-secondary btn-sm" for="m-type-transfer">โอนระหว่างบัญชี</label>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6"><label class="form-label mb-1">จำนวนเงิน (บาท)</label><input type="text" inputmode="decimal" id="tx-amount" class="form-control form-control-sm" required /></div>
+              <div class="col-6"><label class="form-label mb-1">วันที่</label><input type="date" id="tx-date" class="form-control form-control-sm" required /></div>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6"><label class="form-label mb-1" id="lbl-m-acc">บัญชี</label><select id="tx-account" class="form-select form-select-sm"></select></div>
+              <div class="col-6 d-none" id="wrap-m-to-acc"><label class="form-label mb-1">เข้าบัญชีปลายทาง</label><select id="tx-to-account" class="form-select form-select-sm"></select></div>
+              <div class="col-6" id="wrap-m-time"><label class="form-label mb-1">เวลา</label><input type="time" id="tx-time" class="form-control form-control-sm" /></div>
+            </div>
+            <div class="mb-2" id="wrap-m-cat">
+              <label class="form-label mb-1">หมวดหมู่</label>
+              <input type="hidden" id="tx-cat-id" value="" />
+              <div id="modal-cat-chips" class="d-flex flex-wrap gap-1"></div>
+            </div>
+            <div class="mb-2"><label class="form-label mb-1">คู่โอน / ร้านค้า</label><input type="text" id="tx-counterparty" class="form-control form-control-sm" /></div>
+            <div class="mb-2"><label class="form-label mb-1">หมายเหตุ</label><input type="text" id="tx-note" class="form-control form-control-sm" /></div>
+            <div class="form-check" id="wrap-m-rem"><input class="form-check-input" type="checkbox" id="tx-remember" /><label class="form-check-label" for="tx-remember">จำคู่โอนนี้ไว้ใช้ครั้งหน้า</label></div>
+          </div>
+          <div class="modal-footer py-2"><button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">ยกเลิก</button><button type="submit" class="btn btn-sm btn-primary fw-semibold px-4">บันทึก</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Fast Uncategorized Queue -->
+  <div class="modal fade" id="uncatModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header py-2"><h2 class="modal-title h6 fw-bold">จัดหมวดหมู่ด่วน (รอจัดหมวด)</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body small" id="uncat-modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Apps Script Setup Guide -->
+  <div class="modal fade" id="gasSetupModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header py-2"><h2 class="modal-title h6 fw-bold">วิธีเชื่อม Google Sheets + Gmail (Apps Script v2.0)</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body small">
+          <ol class="ps-3">
+            <li>สร้าง <strong>Google Sheet เปล่า 1 ไฟล์</strong> ใน Google Drive ของคุณ (เช่น ชื่อ <code>Learn Finance DB</code>)</li>
+            <li>ใน Google Sheet กดเมนู <strong>ส่วนขยาย (Extensions) → Apps Script</strong></li>
+            <li>ลบโค้ดเดิม แล้ววางโค้ดจากไฟล์ <code>finance_apps_script.gs</code> → แก้ <code>SECRET_TOKEN</code> เป็นรหัสลับของคุณเอง → กด <code>Ctrl + S</code></li>
+            <li>กด <strong>ทำให้ใช้งานได้ (Deploy) → การทำให้ใช้งานได้รายการใหม่ → เว็บแอป</strong> (ดำเนินการในชื่อ: <strong>ฉัน</strong>, ผู้มีสิทธิ์เข้าถึง: <strong>ทุกคน</strong>) → กดอนุญาตสิทธิ์ Google Sheets + Gmail</li>
+            <li>นำ <strong>Web App URL</strong> + <strong>Secret Token</strong> มาใส่ในหน้า <strong>ตั้งค่า</strong> ของแอปนี้ แล้วกด <strong>บันทึก &amp; โหลดข้อมูล</strong></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    }
+
+    const LS = {
+      url: 'learn_portable_gas_url',
+      token: 'learn_portable_gas_token',
+      gemini: 'learn_portable_gemini_key',
+      pinHash: 'learn_portable_pin_hash',
+      cache: 'learn_portable_cache_v2'
+    };
+
+    const THAI_MONTHS_SHORT = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const BANK_CODE_MAP = { '002': 'BBL', '004': 'KBANK', '006': 'KTB', '011': 'TTB', '014': 'SCB', '025': 'BAY', '030': 'GSB', '034': 'BAAC', '069': 'KKP' };
+    const BANK_LABELS = { KBANK: 'กสิกรไทย (KBANK)', SCB: 'ไทยพาณิชย์ (SCB)', KTB: 'กรุงไทย (KTB)', BBL: 'กรุงเทพ (BBL)', TTB: 'ทีทีบี (TTB)', BAY: 'กรุงศรี (BAY)', GSB: 'ออมสิน (GSB)', CASH: 'เงินสด', OTHER: 'อื่น ๆ' };
+    const TRANSFER_KWS = ['ออม', 'ย้ายบัญชี', 'โอนเข้า', 'เก็บเงิน', 'โอนให้ตัวเอง', 'ยืมเงินตัวเอง'];
+
+    const state = {
+      accounts: [],
+      categories: [],
+      transactions: [],
+      counterparty_rules: [],
+      import_batches: [],
+      ym: new Date().toISOString().slice(0, 7),
+      accountFilter: null,
+      typeFilter: 'all',
+      view: 'dashboard',
+      slipQueue: [],
+      activeSlipIdx: -1,
+      isScanningSlips: false,
+      tessWorker: null,
+      impRows: [],
+      impFilename: 'statement',
+      impFromGmail: false,
+      lastImpFile: null,
+      catChart: null,
+      trendChart: null
+    };
+
+    const txModal = new bootstrap.Modal(document.getElementById('txModal'));
+    const uncatModal = new bootstrap.Modal(document.getElementById('uncatModal'));
+
+    // ==================== HELPERS ====================
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+    function money(n) {
+      return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function todayStr() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function monthLabelTh(ym) {
+      const m = String(ym).match(/^(\d{4})-(\d{2})$/);
+      if (!m) return ym;
+      return THAI_MONTHS_SHORT[parseInt(m[2], 10)] + ' ' + (parseInt(m[1], 10) + 543);
+    }
+    function shiftYmStr(ym, delta) {
+      const [y, mo] = ym.split('-').map(Number);
+      const d = new Date(y, mo - 1 + delta, 1);
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    }
+    function sourceLabel(s) {
+      return { quick: 'Quick-Add', slip: 'สลิป', statement: 'Statement', recurring: 'ประจำ' }[s] || 'จดเอง';
+    }
+    function isNonTaxableCat(name) {
+      return /ไม่ใช่เงินได้|non-tax|โอนคืน|รับฝาก|ยืมคืน/i.test(String(name || ''));
+    }
+    function setLoading(on, text) {
+      const el = document.getElementById('global-loading');
+      if (text) el.textContent = text;
+      el.classList.toggle('d-none', !on);
+    }
+    function getCfg() {
+      return {
+        url: (localStorage.getItem(LS.url) || '').trim(),
+        token: (localStorage.getItem(LS.token) || '').trim(),
+        gemini: (localStorage.getItem(LS.gemini) || '').trim()
+      };
+    }
+
+    async function sha256(txt) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // ==================== PIN LOCK ====================
+    let pinBuf = '';
+    function updatePinDots() {
+      document.querySelectorAll('#pin-dots .pin-dot').forEach((d, i) => d.classList.toggle('filled', i < pinBuf.length));
+    }
+    window.lockAppNow = function () {
+      if (!localStorage.getItem(LS.pinHash)) return;
+      pinBuf = '';
+      updatePinDots();
+      document.getElementById('pin-err').classList.add('d-none');
+      document.getElementById('pin-overlay').classList.remove('d-none');
+    };
+    async function checkPin() {
+      const h = await sha256('learn_pin_' + pinBuf);
+      if (h === localStorage.getItem(LS.pinHash)) {
+        document.getElementById('pin-overlay').classList.add('d-none');
+        pinBuf = '';
+        updatePinDots();
+      } else {
+        document.getElementById('pin-err').classList.remove('d-none');
+        pinBuf = '';
+        updatePinDots();
+      }
+    }
+    document.querySelectorAll('.pin-k').forEach(b => b.addEventListener('click', () => {
+      if (pinBuf.length < 6) { pinBuf += b.dataset.k; updatePinDots(); if (pinBuf.length === 6) checkPin(); }
+    }));
+    document.getElementById('pin-clr').addEventListener('click', () => { pinBuf = ''; updatePinDots(); });
+    document.getElementById('pin-del').addEventListener('click', () => { pinBuf = pinBuf.slice(0, -1); updatePinDots(); });
+
+    // ==================== APPS SCRIPT API ====================
+    async function gasGet(action, params) {
+      const cfg = getCfg();
+      if (!cfg.url || !cfg.token) throw new Error('ยังไม่ได้ตั้งค่า Google Apps Script URL / Token');
+      const qs = new URLSearchParams(Object.assign({ action, token: cfg.token }, params || {}));
+      const sep = cfg.url.includes('?') ? '&' : '?';
+      const resp = await fetch(cfg.url + sep + qs.toString());
+      return resp.json();
+    }
+
+    async function gasPost(action, payload) {
+      const cfg = getCfg();
+      if (!cfg.url || !cfg.token) throw new Error('ยังไม่ได้ตั้งค่า Google Apps Script URL / Token');
+      // ใช้ text/plain เพื่อหลีกเลี่ยง CORS preflight บน Google Apps Script
+      const resp = await fetch(cfg.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ action, token: cfg.token }, payload || {}))
+      });
+      return resp.json();
+    }
+
+    function saveLocalCache() {
+      try {
+        localStorage.setItem(LS.cache, JSON.stringify({
+          accounts: state.accounts,
+          categories: state.categories,
+          transactions: state.transactions,
+          counterparty_rules: state.counterparty_rules,
+          import_batches: state.import_batches
+        }));
+      } catch (_) {}
+    }
+
+    function loadLocalCache() {
+      try {
+        const raw = localStorage.getItem(LS.cache);
+        if (!raw) return;
+        const c = JSON.parse(raw);
+        state.accounts = c.accounts || [];
+        state.categories = c.categories || [];
+        state.transactions = c.transactions || [];
+        state.counterparty_rules = c.counterparty_rules || [];
+        state.import_batches = c.import_batches || [];
+      } catch (_) {}
+    }
+
+    window.loadAllFromSheet = async function (showAlert) {
+      const cfg = getCfg();
+      document.getElementById('setup-needed-banner').classList.toggle('d-none', Boolean(cfg.url && cfg.token));
+      if (!cfg.url || !cfg.token) {
+        renderEverything();
+        return;
+      }
+      setLoading(true, 'กำลังโหลดข้อมูลจาก Google Sheets...');
+      try {
+        const json = await gasGet('load_all');
+        if (!json.ok) throw new Error(json.error || 'โหลดไม่สำเร็จ');
+        state.accounts = json.accounts || [];
+        state.categories = json.categories || [];
+        state.transactions = json.transactions || [];
+        state.counterparty_rules = json.counterparty_rules || [];
+        state.import_batches = json.import_batches || [];
+        saveLocalCache();
+        renderEverything();
+      } catch (err) {
+        if (showAlert) alert('ซิงก์ไม่สำเร็จ: ' + (err.message || err));
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    // ==================== NAVIGATION ====================
+    window.switchView = function (name) {
+      state.view = name;
+      document.querySelectorAll('.app-view').forEach(el => el.classList.toggle('d-none', el.id !== 'view-' + name));
+      ['dashboard', 'slip', 'import', 'settings'].forEach(v => {
+        document.getElementById('bnav-' + v)?.classList.toggle('active', v === name);
+      });
+      const taxBtn = document.getElementById('btn-top-tax');
+      if (taxBtn) taxBtn.className = 'btn btn-sm fw-semibold ' + (name === 'tax' ? 'btn-warning text-dark' : 'btn-outline-light');
+      if (name === 'dashboard') renderDashboard();
+      if (name === 'slip') { updateOcrBadge(); syncSlipTypeUI(); }
+      if (name === 'import') renderImportBatches();
+      if (name === 'tax') renderTax();
+      if (name === 'settings') renderSettings();
+    };
+
+    function populateAccountSelects() {
+      const activeAccs = state.accounts.filter(a => Number(a.is_active) !== 0);
+      const opts = activeAccs.map(a => `<option value="${a.id}" data-bank="${esc(a.bank_code)}">${esc(a.bank_code !== 'CASH' && !String(a.name).includes(a.bank_code) ? a.bank_code + ' • ' + a.name : a.name)}</option>`).join('');
+      ['quick-account', 'tx-account', 'tx-to-account', 'slip-account', 'slip-to-account', 'imp-account'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = opts;
+        if (prev && [...el.options].some(o => o.value === prev)) el.value = prev;
+      });
+    }
+
+    function getAccountById(id) {
+      return state.accounts.find(a => Number(a.id) === Number(id)) || null;
+    }
+    function getCategoryById(id) {
+      return state.categories.find(c => Number(c.id) === Number(id)) || null;
+    }
+    function formatAccLabel(acc) {
+      if (!acc) return '-';
+      const b = String(acc.bank_code || '');
+      const n = String(acc.name || '');
+      if (b && b !== 'CASH') return n.toUpperCase().includes(b) ? n : `${b} (${n})`;
+      return n || '-';
+    }
+    function computeAccountBalances() {
+      const map = {};
+      state.accounts.forEach(a => { map[Number(a.id)] = Number(a.opening_balance || 0); });
+      state.transactions.forEach(t => {
+        const amt = Number(t.amount || 0);
+        const a1 = Number(t.account_id || 0);
+        const a2 = Number(t.to_account_id || 0);
+        if (t.type === 'income' && a1 in map) map[a1] += amt;
+        else if (t.type === 'expense' && a1 in map) map[a1] -= amt;
+        else if (t.type === 'transfer') {
+          if (a1 in map) map[a1] -= amt;
+          if (a2 in map) map[a2] += amt;
+        }
+      });
+      return map;
+    }
+
+    function guessCategoryId(text, type) {
+      const hay = String(text || '').toLowerCase().trim();
+      if (!hay || type === 'transfer') return '';
+      // 1) Counterparty memory first
+      for (const r of state.counterparty_rules) {
+        const pat = String(r.counterparty_pattern || '').toLowerCase().trim();
+        const cat = getCategoryById(r.default_category_id);
+        if (pat && cat && cat.type === type && (hay.includes(pat) || pat.includes(hay))) {
+          return { id: String(cat.id), by: 'memory', hits: r.hit_count || 1 };
+        }
+      }
+      // 2) Category keywords
+      for (const c of state.categories.filter(x => x.type === type)) {
+        const kws = String(c.keywords || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+        if (kws.some(kw => hay.includes(kw))) return { id: String(c.id), by: 'keyword', hits: 0 };
+      }
+      return '';
+    }
+
+    function renderEverything() {
+      populateAccountSelects();
+      renderDashboard();
+      renderImportBatches();
+      renderTax();
+      renderSettings();
+    }
+
+    // ==================== DASHBOARD ====================
+    window.shiftMonth = function (d) { state.ym = shiftYmStr(state.ym, d); renderDashboard(); };
+    window.goThisMonth = function () { state.ym = todayStr().slice(0, 7); renderDashboard(); };
+
+    document.querySelectorAll('#dash-filter-group button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.typeFilter = btn.dataset.f;
+        document.querySelectorAll('#dash-filter-group button').forEach(b => {
+          b.className = b === btn ? 'btn btn-primary' : 'btn btn-outline-secondary';
+        });
+        renderDashboard();
+      });
+    });
+
+    function renderDashboard() {
+      document.getElementById('dash-month-label').textContent = monthLabelTh(state.ym);
+      document.getElementById('btn-this-month').classList.toggle('d-none', state.ym === todayStr().slice(0, 7));
+
+      const balances = computeAccountBalances();
+      const strip = document.getElementById('dash-accounts-strip');
+      strip.innerHTML = `<button type="button" class="account-pill ${state.accountFilter === null ? 'active' : ''}" onclick="setAccFilter(null)">ทุกบัญชี</button>` +
+        state.accounts.filter(a => Number(a.is_active) !== 0).map(a => {
+          const disp = a.bank_code && a.bank_code !== 'CASH' && !String(a.name).includes(a.bank_code) ? `${a.bank_code} • ${a.name}` : a.name;
+          return `<button type="button" class="account-pill ${state.accountFilter === Number(a.id) ? 'active' : ''}" onclick="setAccFilter(${a.id})"><span class="text-muted">${esc(disp)}:</span> <strong class="tabular-nums">${money(balances[Number(a.id)] || 0)} ฿</strong></button>`;
+        }).join('');
+
+      const inMonth = state.transactions.filter(t => {
+        if (!String(t.transaction_date || '').startsWith(state.ym)) return false;
+        if (state.accountFilter !== null) {
+          return Number(t.account_id) === state.accountFilter || Number(t.to_account_id) === state.accountFilter;
+        }
+        return true;
+      });
+
+      let inc = 0, exp = 0;
+      const expByCatMap = {};
+      inMonth.forEach(t => {
+        const amt = Number(t.amount || 0);
+        if (t.type === 'income') {
+          if (state.accountFilter === null || Number(t.account_id) === state.accountFilter) inc += amt;
+        } else if (t.type === 'expense') {
+          if (state.accountFilter === null || Number(t.account_id) === state.accountFilter) {
+            exp += amt;
+            const cat = getCategoryById(t.category_id);
+            const k = cat ? cat.name : 'ยังไม่จัดหมวด';
+            const col = cat ? cat.color : '#ffc107';
+            if (!expByCatMap[k]) expByCatMap[k] = { name: k, color: col, total: 0 };
+            expByCatMap[k].total += amt;
+          }
+        }
+      });
+
+      document.getElementById('sum-income').textContent = '+' + money(inc);
+      document.getElementById('sum-expense').textContent = '-' + money(exp);
+      document.getElementById('sum-balance').textContent = money(inc - exp);
+
+      // Uncategorized banner
+      const uncatAll = state.transactions.filter(t => t.type !== 'transfer' && !t.category_id);
+      const uncatBanner = document.getElementById('uncat-banner');
+      document.getElementById('uncat-count').textContent = uncatAll.length;
+      uncatBanner.classList.toggle('d-none', uncatAll.length === 0);
+      uncatBanner.classList.toggle('d-flex', uncatAll.length > 0);
+
+      // Filtered tx list
+      const filtered = inMonth.filter(t => {
+        if (state.typeFilter === 'all') return true;
+        if (state.typeFilter === 'uncategorized') return t.type !== 'transfer' && !t.category_id;
+        return t.type === state.typeFilter;
+      }).sort((a, b) => (String(b.transaction_date) + ' ' + String(b.transaction_time || '')).localeCompare(String(a.transaction_date) + ' ' + String(a.transaction_time || '')) || Number(b.id) - Number(a.id));
+
+      document.getElementById('tx-list-count').textContent = filtered.length;
+      const txList = document.getElementById('tx-list');
+      if (filtered.length === 0) {
+        txList.innerHTML = '<div class="list-group-item text-center text-muted py-5 small">ยังไม่มีรายการตามเงื่อนไขนี้</div>';
+      } else {
+        txList.innerHTML = filtered.map(t => {
+          const cat = getCategoryById(t.category_id);
+          const a1 = getAccountById(t.account_id);
+          const a2 = getAccountById(t.to_account_id);
+          const title = t.counterparty || t.note || (cat ? cat.name : 'รายการ');
+          const accLbl = t.type === 'transfer' ? `${formatAccLabel(a1)} → ${formatAccLabel(a2)}` : formatAccLabel(a1);
+          const amtCls = t.type === 'income' ? 'text-success' : (t.type === 'expense' ? 'text-danger' : 'text-secondary');
+          const sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '⇄ ');
+          const catBadge = t.type === 'transfer'
+            ? '<span class="badge text-bg-secondary badge-source">โอนย้ายบัญชี</span>'
+            : (cat ? `<span class="badge rounded-pill badge-source" style="background:${esc(cat.color || '#6c757d')}">${esc(cat.name)}</span>`
+              : '<span class="badge text-bg-warning text-dark badge-source">รอจัดหมวด</span>');
+
+          return `
+            <div class="list-group-item px-3 py-2 d-flex align-items-start justify-content-between gap-2 overflow-hidden">
+              <div class="flex-grow-1" style="min-width:0;overflow:hidden;">
+                <div class="fw-semibold text-break lh-sm mb-1">${esc(title)}</div>
+                <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
+                  ${catBadge}
+                  <span class="badge text-bg-light border text-muted badge-source">${esc(sourceLabel(t.source))}</span>
+                  ${Number(t.is_reconciled) ? '<span class="badge text-bg-success-subtle text-success badge-source">จับคู่แล้ว ✓</span>' : ''}
+                </div>
+                <div class="small text-muted text-break">${esc(t.transaction_date)}${t.transaction_time ? ' ' + esc(t.transaction_time) : ''} • ${esc(accLbl)}${t.note && t.note !== title ? ' • ' + esc(t.note) : ''}</div>
+              </div>
+              <div class="text-end flex-shrink-0 ms-1" style="min-width:92px;">
+                <div class="fw-bold tabular-nums text-nowrap ${amtCls}">${sign}${money(t.amount)}</div>
+                <div class="mt-1 text-nowrap">
+                  <button type="button" class="btn btn-link btn-sm p-0 me-2 text-decoration-none" onclick="openTxModal(${t.id})">แก้</button>
+                  <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" onclick="deleteTx(${t.id})">ลบ</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Expense by Category Chart & Bars
+      const expCats = Object.values(expByCatMap).sort((a, b) => b.total - a.total);
+      const barsEl = document.getElementById('cat-bars');
+      if (expCats.length === 0) {
+        barsEl.innerHTML = '<div class="text-muted">ยังไม่มีรายจ่ายเดือนนี้</div>';
+      } else {
+        barsEl.innerHTML = expCats.slice(0, 6).map(r => {
+          const pct = exp > 0 ? Math.round((r.total / exp) * 100) : 0;
+          return `<div><div class="d-flex justify-content-between"><span class="text-truncate me-1"><span class="d-inline-block rounded-circle me-1" style="width:8px;height:8px;background:${esc(r.color)}"></span>${esc(r.name)}</span><span class="tabular-nums fw-medium flex-shrink-0">${money(r.total)} (${pct}%)</span></div><div class="progress mt-1" style="height:5px;"><div class="progress-bar" style="width:${pct}%;background:${esc(r.color)}"></div></div></div>`;
+        }).join('');
+      }
+
+      if (typeof window.Chart !== 'undefined') {
+        if (state.catChart) state.catChart.destroy();
+        state.catChart = new Chart(document.getElementById('chart-expense-cat'), {
+          type: 'doughnut',
+          data: {
+            labels: expCats.map(r => r.name),
+            datasets: [{ data: expCats.map(r => r.total), backgroundColor: expCats.map(r => r.color), borderWidth: 1 }]
+          },
+          options: { responsive: true, cutout: '62%', plugins: { legend: { display: false } } }
+        });
+
+        // 6-Month Trend
+        const months = [];
+        for (let i = 5; i >= 0; i--) months.push(shiftYmStr(state.ym, -i));
+        const incArr = months.map(m => state.transactions.filter(t => t.type === 'income' && String(t.transaction_date).startsWith(m) && (state.accountFilter === null || Number(t.account_id) === state.accountFilter)).reduce((s, t) => s + Number(t.amount || 0), 0));
+        const expArr = months.map(m => state.transactions.filter(t => t.type === 'expense' && String(t.transaction_date).startsWith(m) && (state.accountFilter === null || Number(t.account_id) === state.accountFilter)).reduce((s, t) => s + Number(t.amount || 0), 0));
+
+        if (state.trendChart) state.trendChart.destroy();
+        state.trendChart = new Chart(document.getElementById('chart-trend'), {
+          type: 'bar',
+          data: {
+            labels: months.map(monthLabelTh),
+            datasets: [
+              { label: 'รายรับ', data: incArr, backgroundColor: 'rgba(25,135,84,0.85)', borderRadius: 4 },
+              { label: 'รายจ่าย', data: expArr, backgroundColor: 'rgba(220,53,69,0.85)', borderRadius: 4 }
+            ]
+          },
+          options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } }, scales: { y: { beginAtZero: true } } }
+        });
+      }
+    }
+
+    window.setAccFilter = function (id) { state.accountFilter = id; renderDashboard(); };
+
+    // Quick-Add
+    function parseQuick(raw) {
+      const m = raw.trim().match(/^([+-])?\s*(\d+(?:\.\d{1,2})?)\s*(.*)$/);
+      if (!m) return null;
+      return { type: m[1] === '+' ? 'income' : 'expense', amount: m[2], text: (m[3] || '').trim() };
+    }
+    document.getElementById('quick-input').addEventListener('input', e => {
+      const p = parseQuick(e.target.value);
+      const pv = document.getElementById('quick-preview');
+      if (!e.target.value.trim()) { pv.textContent = ''; return; }
+      if (!p) { pv.textContent = 'รูปแบบ: -65 กาแฟ หรือ +1200 ขายของ'; return; }
+      const g = guessCategoryId(p.text, p.type);
+      const cat = g ? getCategoryById(g.id) : null;
+      pv.textContent = `จับได้: ${p.type === 'income' ? 'รายรับ +' : 'รายจ่าย -'}${money(p.amount)} ฿${p.text ? ' • ' + p.text : ''}${cat ? ' • หมวด: ' + cat.name : ''}`;
+    });
+    document.getElementById('quick-add-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const inp = document.getElementById('quick-input');
+      const p = parseQuick(inp.value);
+      if (!p) return;
+      const g = guessCategoryId(p.text, p.type);
+      setLoading(true, 'กำลังบันทึก...');
+      try {
+        const res = await gasPost('tx_create', {
+          source: 'quick',
+          transaction_date: todayStr(),
+          type: p.type,
+          amount: p.amount,
+          account_id: document.getElementById('quick-account').value,
+          category_id: g ? g.id : '',
+          counterparty: p.text,
+          note: p.text
+        });
+        if (!res.ok) throw new Error(res.error);
+        inp.value = '';
+        document.getElementById('quick-preview').textContent = '';
+        await loadAllFromSheet(false);
+      } catch (err) { alert(err.message); }
+      finally { setLoading(false); }
+    });
+
+    // Add / Edit Modal
+    function renderModalChips(type, selId) {
+      const wrap = document.getElementById('modal-cat-chips');
+      document.getElementById('tx-cat-id').value = selId ? String(selId) : '';
+      wrap.innerHTML = '';
+      const none = document.createElement('button');
+      none.type = 'button'; none.className = 'cat-chip' + (!selId ? ' active' : ''); none.textContent = 'ยังไม่จัดหมวด';
+      none.onclick = () => renderModalChips(type, '');
+      wrap.appendChild(none);
+      state.categories.filter(c => c.type === type).forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'cat-chip' + (String(selId) === String(c.id) ? ' active' : ''); b.textContent = c.name;
+        b.onclick = () => renderModalChips(type, c.id);
+        wrap.appendChild(b);
+      });
+    }
+    function syncModalType(selCatId) {
+      const type = document.querySelector('input[name="m_type"]:checked')?.value || 'expense';
+      const trf = type === 'transfer';
+      document.getElementById('wrap-m-to-acc').classList.toggle('d-none', !trf);
+      document.getElementById('wrap-m-time').classList.toggle('d-none', trf);
+      document.getElementById('wrap-m-cat').classList.toggle('d-none', trf);
+      document.getElementById('wrap-m-rem').classList.toggle('d-none', trf);
+      document.getElementById('lbl-m-acc').textContent = trf ? 'จากบัญชีต้นทาง' : 'บัญชี';
+      if (!trf) renderModalChips(type, selCatId ?? document.getElementById('tx-cat-id').value);
+    }
+    document.querySelectorAll('input[name="m_type"]').forEach(r => r.addEventListener('change', () => syncModalType('')));
+
+    window.openTxModal = function (editId) {
+      populateAccountSelects();
+      const tx = editId ? state.transactions.find(t => Number(t.id) === Number(editId)) : null;
+      document.getElementById('tx-modal-title').textContent = tx ? 'แก้ไขรายการ #' + tx.id : 'เพิ่มรายการใหม่';
+      document.getElementById('tx-id').value = tx ? tx.id : '';
+      document.getElementById('m-type-' + (tx ? tx.type : 'expense')).checked = true;
+      document.getElementById('tx-amount').value = tx ? tx.amount : '';
+      document.getElementById('tx-date').value = tx ? tx.transaction_date : todayStr();
+      document.getElementById('tx-time').value = tx ? (tx.transaction_time || '') : '';
+      if (tx && tx.account_id) document.getElementById('tx-account').value = String(tx.account_id);
+      if (tx && tx.to_account_id) document.getElementById('tx-to-account').value = String(tx.to_account_id);
+      document.getElementById('tx-counterparty').value = tx ? (tx.counterparty || '') : '';
+      document.getElementById('tx-note').value = tx ? (tx.note || '') : '';
+      document.getElementById('tx-remember').checked = false;
+      syncModalType(tx ? tx.category_id : '');
+      txModal.show();
+    };
+
+    document.getElementById('tx-modal-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const id = document.getElementById('tx-id').value;
+      const type = document.querySelector('input[name="m_type"]:checked').value;
+      setLoading(true, 'กำลังบันทึก...');
+      try {
+        const res = await gasPost(id ? 'tx_update' : 'tx_create', {
+          id: id ? Number(id) : undefined,
+          type,
+          amount: document.getElementById('tx-amount').value,
+          transaction_date: document.getElementById('tx-date').value,
+          transaction_time: document.getElementById('tx-time').value,
+          account_id: document.getElementById('tx-account').value,
+          to_account_id: type === 'transfer' ? document.getElementById('tx-to-account').value : '',
+          category_id: type === 'transfer' ? '' : document.getElementById('tx-cat-id').value,
+          counterparty: document.getElementById('tx-counterparty').value,
+          note: document.getElementById('tx-note').value,
+          remember_counterparty: document.getElementById('tx-remember').checked,
+          source: 'manual'
+        });
+        if (!res.ok) throw new Error(res.error);
+        txModal.hide();
+        await loadAllFromSheet(false);
+      } catch (err) { alert(err.message); }
+      finally { setLoading(false); }
+    });
+
+    window.deleteTx = async function (id) {
+      if (!confirm('ลบรายการ #' + id + ' ใช่หรือไม่?')) return;
+      setLoading(true, 'กำลังลบ...');
+      try {
+        const res = await gasPost('tx_delete', { id });
+        if (!res.ok) throw new Error(res.error);
+        await loadAllFromSheet(false);
+      } catch (err) { alert(err.message); }
+      finally { setLoading(false); }
+    };
+
+    // Fast Uncategorized Queue
+    let uncatQueue = [];
+    window.openUncatModal = function () {
+      uncatQueue = state.transactions.filter(t => t.type !== 'transfer' && !t.category_id).slice(0, 50);
+      renderUncatBody();
+      uncatModal.show();
+    };
+    function renderUncatBody() {
+      const body = document.getElementById('uncat-modal-body');
+      if (uncatQueue.length === 0) {
+        body.innerHTML = '<div class="text-center py-4 text-success fw-semibold">จัดหมวดหมู่ครบทุกรายการแล้ว!</div>';
+        setTimeout(() => { uncatModal.hide(); loadAllFromSheet(false); }, 500);
+        return;
+      }
+      const item = uncatQueue[0];
+      const cats = state.categories.filter(c => c.type === item.type);
+      const cp = item.counterparty || item.note || '(ไม่มีรายละเอียด)';
+      body.innerHTML = `
+        <div class="d-flex justify-content-between mb-2"><span class="badge text-bg-light border text-muted">เหลือ ${uncatQueue.length} รายการ</span><span class="text-muted">${esc(item.transaction_date)}</span></div>
+        <div class="p-3 rounded-3 bg-light mb-3"><div class="fw-bold">${esc(cp)}</div><div class="fs-5 fw-bold ${item.type === 'income' ? 'text-success' : 'text-danger'} tabular-nums">${item.type === 'income' ? '+' : '-'}${money(item.amount)} ฿</div></div>
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="uncat-rem" checked /><label class="form-check-label" for="uncat-rem">จำคู่โอนนี้ไว้ใช้หมวดเดิมครั้งหน้า</label></div>
+        <div class="d-flex flex-wrap gap-2" id="uncat-chips"></div>`;
+      const wrap = document.getElementById('uncat-chips');
+      cats.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'cat-chip'; b.textContent = c.name;
+        b.onclick = async () => {
+          setLoading(true, 'กำลังอัปเดตหมวด...');
+          try {
+            const res = await gasPost('tx_assign_cat', { id: item.id, category_id: c.id, remember_counterparty: document.getElementById('uncat-rem').checked });
+            if (!res.ok) throw new Error(res.error);
+            item.category_id = c.id;
+            uncatQueue.shift();
+            renderUncatBody();
+          } catch (err) { alert(err.message); }
+          finally { setLoading(false); }
+        };
+        wrap.appendChild(b);
+      });
+    }
+
+    // ==================== MULTI-SLIP READER ====================
+    function updateOcrBadge() {
+      const b = document.getElementById('ocr-mode-badge');
+      if (getCfg().gemini) { b.textContent = 'โหมด: QR + Gemini Vision (BYOK)'; b.className = 'badge text-bg-primary'; }
+      else { b.textContent = 'โหมด: Offline ฟรี (jsQR + Tesseract)'; b.className = 'badge text-bg-light border text-muted'; }
+    }
+    function renderSlipChips(type, selId) {
+      const wrap = document.getElementById('slip-cat-chips');
+      document.getElementById('slip-category-id').value = selId ? String(selId) : '';
+      wrap.innerHTML = '';
+      state.categories.filter(c => c.type === type).forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'cat-chip' + (String(selId) === String(c.id) ? ' active' : ''); b.textContent = c.name;
+        b.onclick = () => { renderSlipChips(type, c.id); syncFormToSlip(); };
+        wrap.appendChild(b);
+      });
+    }
+    function syncSlipTypeUI(selCatId) {
+      const type = document.querySelector('input[name="slip_type"]:checked')?.value || 'expense';
+      const trf = type === 'transfer';
+      document.getElementById('slip-wrap-to-acc').classList.toggle('d-none', !trf);
+      document.getElementById('slip-wrap-time').classList.toggle('d-none', trf);
+      document.getElementById('slip-cat-section').classList.toggle('d-none', trf);
+      document.getElementById('btn-slip-defer').classList.toggle('d-none', trf);
+      document.getElementById('slip-lbl-acc').textContent = trf ? 'จากบัญชีต้นทาง' : 'บัญชีของเรา';
+      if (!trf) renderSlipChips(type, selCatId ?? document.getElementById('slip-category-id').value);
+    }
+    function syncFormToSlip() {
+      const it = state.slipQueue[state.activeSlipIdx];
+      if (!it || it.status === 'saved') return;
+      it.type = document.querySelector('input[name="slip_type"]:checked').value;
+      it.amount = document.getElementById('slip-amount').value.trim();
+      it.date = document.getElementById('slip-date').value;
+      it.time = document.getElementById('slip-time').value;
+      it.accountId = document.getElementById('slip-account').value;
+      it.toAccountId = document.getElementById('slip-to-account').value;
+      it.counterparty = document.getElementById('slip-counterparty').value.trim();
+      it.note = document.getElementById('slip-note').value.trim();
+      it.categoryId = it.type === 'transfer' ? '' : document.getElementById('slip-category-id').value;
+      it.remember = document.getElementById('slip-remember').checked;
+      renderSlipQueueUI();
+    }
+    ['slip-amount', 'slip-date', 'slip-time', 'slip-account', 'slip-to-account', 'slip-counterparty', 'slip-note', 'slip-remember'].forEach(id => {
+      document.getElementById(id).addEventListener('input', syncFormToSlip);
+      document.getElementById(id).addEventListener('change', syncFormToSlip);
+    });
+    document.querySelectorAll('input[name="slip_type"]').forEach(r => r.addEventListener('change', () => { syncSlipTypeUI(''); syncFormToSlip(); }));
+
+    function isSlipReady(it) {
+      if (!it || ['saved', 'duplicate', 'pending', 'scanning'].includes(it.status)) return false;
+      const n = parseFloat(String(it.amount || '').replace(/,/g, ''));
+      return !isNaN(n) && n > 0 && Boolean(it.date);
+    }
+    function renderSlipQueueUI() {
+      const panel = document.getElementById('slip-queue-panel');
+      if (state.slipQueue.length === 0) { panel.classList.add('d-none'); return; }
+      panel.classList.remove('d-none');
+      const ready = state.slipQueue.filter(isSlipReady);
+      const saved = state.slipQueue.filter(i => i.status === 'saved').length;
+      const dups = state.slipQueue.filter(i => i.status === 'duplicate').length;
+      document.getElementById('queue-title').textContent = `คิวสลิป (${state.slipQueue.length} ใบ)`;
+      document.getElementById('queue-stats').textContent = `พร้อม ${ready.length} • ซ้ำ ${dups} • บันทึกแล้ว ${saved}`;
+      const btnAll = document.getElementById('btn-save-all-queue');
+      btnAll.textContent = `บันทึกทั้งหมดที่พร้อม (${ready.length})`;
+      btnAll.disabled = ready.length === 0 || state.isScanningSlips;
+
+      const strip = document.getElementById('slip-queue-strip');
+      strip.innerHTML = '';
+      state.slipQueue.forEach((it, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'slip-queue-item' + (idx === state.activeSlipIdx ? ' active' : '');
+        let badge = '<span class="badge text-bg-secondary">รออ่าน</span>';
+        if (it.status === 'scanning') badge = '<span class="badge text-bg-info">กำลังอ่าน...</span>';
+        else if (it.status === 'saved') badge = '<span class="badge text-bg-success">บันทึกแล้ว ✓</span>';
+        else if (it.status === 'duplicate') badge = '<span class="badge text-bg-warning text-dark">ซ้ำ!</span>';
+        else if (it.status === 'error') badge = '<span class="badge text-bg-secondary">แก้ตัวเลขเอง</span>';
+        else if (it.status === 'ready') badge = `<span class="badge ${it.type === 'income' ? 'text-bg-success' : it.type === 'transfer' ? 'text-bg-secondary' : 'text-bg-primary'} tabular-nums">${it.type === 'income' ? '+' : it.type === 'transfer' ? '⇄' : '-'}${money(it.amount)}</span>`;
+        b.innerHTML = `<img src="${it.previewUrl}" class="slip-thumb" /><div class="small text-muted">#${idx + 1}</div>${badge}`;
+        b.onclick = () => selectSlipItem(idx);
+        strip.appendChild(b);
+      });
+      const multi = state.slipQueue.length > 1;
+      document.getElementById('btn-prev-slip').classList.toggle('d-none', !multi);
+      document.getElementById('btn-next-slip').classList.toggle('d-none', !multi);
+    }
+
+    function selectSlipItem(idx) {
+      if (idx < 0 || idx >= state.slipQueue.length) return;
+      state.activeSlipIdx = idx;
+      const it = state.slipQueue[idx];
+      document.getElementById('slip-preview-img').src = it.previewUrl;
+      document.getElementById('slip-preview-wrap').classList.remove('d-none');
+      document.getElementById('slip-active-filename').textContent = it.file.name;
+      document.getElementById('slip-active-pos').textContent = `ใบที่ ${idx + 1} / ${state.slipQueue.length}`;
+      document.getElementById('slip-trans-ref').value = it.transRef || '';
+      document.getElementById('slip-ref-display').textContent = it.transRef ? 'Ref: ' + it.transRef : 'Ref: -';
+      document.getElementById('st-' + (it.type || 'expense')).checked = true;
+      syncSlipTypeUI(it.categoryId || '');
+      document.getElementById('slip-amount').value = it.amount || '';
+      document.getElementById('slip-date').value = it.date || todayStr();
+      document.getElementById('slip-time').value = it.time || '';
+      if (it.accountId) document.getElementById('slip-account').value = String(it.accountId);
+      if (it.toAccountId) document.getElementById('slip-to-account').value = String(it.toAccountId);
+      document.getElementById('slip-counterparty').value = it.counterparty || '';
+      document.getElementById('slip-note').value = it.note || '';
+      document.getElementById('slip-remember').checked = it.remember !== false;
+      document.getElementById('slip-memory-badge').textContent = it.memLabel || '';
+
+      const dupEl = document.getElementById('slip-dup-alert');
+      if (it.status === 'duplicate') { dupEl.innerHTML = it.dupMsg; dupEl.classList.remove('d-none'); } else dupEl.classList.add('d-none');
+      const detEl = document.getElementById('slip-detect-alert');
+      if (it.detMsg) { detEl.innerHTML = it.detMsg; detEl.classList.remove('d-none'); } else detEl.classList.add('d-none');
+
+      const locked = ['duplicate', 'saved', 'scanning'].includes(it.status);
+      document.getElementById('btn-slip-save').disabled = locked;
+      document.getElementById('btn-slip-defer').disabled = locked;
+      document.getElementById('btn-slip-save').textContent = it.status === 'saved' ? 'บันทึกแล้ว ✓' : (state.slipQueue.length > 1 ? `บันทึกใบที่ ${idx + 1} แล้วไปใบถัดไป` : 'บันทึกเลย');
+      renderSlipQueueUI();
+    }
+
+    function parseTLV(s) {
+      const out = {}; let i = 0;
+      while (i + 4 <= s.length) {
+        const tag = s.slice(i, i + 2), len = parseInt(s.slice(i + 2, i + 4), 10);
+        if (isNaN(len) || i + 4 + len > s.length) break;
+        out[tag] = s.slice(i + 4, i + 4 + len); i += 4 + len;
+      }
+      return out;
+    }
+    function decodeSlipQR(img) {
+      if (typeof window.jsQR !== 'function') return null;
+      const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+      const sc = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+      cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      let d = ctx.getImageData(0, 0, cv.width, cv.height);
+      let c = window.jsQR(d.data, cv.width, cv.height);
+      if (c && c.data) return c.data;
+      const hy = Math.floor(cv.height * 0.45);
+      d = ctx.getImageData(0, hy, cv.width, cv.height - hy);
+      c = window.jsQR(d.data, cv.width, cv.height - hy);
+      return c && c.data ? c.data : null;
+    }
+    function extractQRRef(qr) {
+      if (!qr) return null;
+      const root = parseTLV(qr);
+      if (root['00']) {
+        const sub = parseTLV(root['00']);
+        if (sub['01'] && sub['02']) return { bankCode: BANK_CODE_MAP[sub['01']] || '', transRef: sub['01'] + '_' + sub['02'] };
+      }
+      return { bankCode: '', transRef: qr.slice(0, 100) };
+    }
+    function matchOwnAcc(name, suffix, bank) {
+      const hay = (name || '').toLowerCase(), suf = (suffix || '').replace(/\D+/g, ''), b = (bank || '').toUpperCase();
+      for (const a of state.accounts) {
+        const as = String(a.account_suffix || '').replace(/\D+/g, '');
+        if (as && suf && (suf.endsWith(as) || as.endsWith(suf))) return a;
+        if (as && hay.includes(as)) return a;
+        const als = String(a.owner_aliases || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+        if (als.some(al => al.length >= 3 && hay.includes(al)) && (!b || String(a.bank_code).toUpperCase() === b)) return a;
+      }
+      if (b) {
+        const sb = state.accounts.filter(a => String(a.bank_code).toUpperCase() === b);
+        if (sb.length === 1) return sb[0];
+      }
+      return null;
+    }
+
+    async function scanSlipItem(idx, forceOffline) {
+      const it = state.slipQueue[idx];
+      if (!it) return;
+      it.status = 'scanning';
+      renderSlipQueueUI();
+      if (idx === state.activeSlipIdx) selectSlipItem(idx);
+      try {
+        const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = it.previewUrl; });
+        const qrInfo = extractQRRef(decodeSlipQR(img));
+        it.transRef = qrInfo?.transRef || '';
+
+        if (it.transRef) {
+          const inBatch = state.slipQueue.findIndex((o, j) => j !== idx && o.transRef === it.transRef && o.status !== 'duplicate');
+          const inDb = state.transactions.find(t => String(t.trans_ref || '') === it.transRef);
+          if (inBatch !== -1 || inDb) {
+            it.status = 'duplicate';
+            it.dupMsg = inBatch !== -1
+              ? `<strong>สลิปซ้ำในคิว!</strong> ซ้ำกับใบที่ #${inBatch + 1}`
+              : `<strong>พบสลิปซ้ำในระบบ!</strong> Ref <code>${esc(it.transRef)}</code> (${esc(inDb.transaction_date)} ${money(inDb.amount)} ฿)`;
+            renderSlipQueueUI();
+            if (idx === state.activeSlipIdx) selectSlipItem(idx);
+            return;
+          }
+        }
+
+        const key = forceOffline ? '' : getCfg().gemini;
+        let parsed;
+        if (key) {
+          const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(it.file); });
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: 'อ่านสลิปโอนเงินไทย ตอบ JSON เท่านั้น: {"date":"YYYY-MM-DD (ค.ศ.)","time":"HH:MM","amount":"0.00","sender_name":"","sender_bank":"","sender_suffix":"","receiver_name":"","receiver_bank":"","receiver_suffix":"","memo":""}' }, { inline_data: { mime_type: it.file.type || 'image/jpeg', data: b64 } }] }],
+              generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+            })
+          });
+          const j = await resp.json();
+          const txt = (j?.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+          parsed = JSON.parse(txt);
+        } else {
+          if (!state.tessWorker) state.tessWorker = await window.Tesseract.createWorker('tha+eng');
+          const { data: { text } } = await state.tessWorker.recognize(it.file);
+          const amtM = text.match(/(?:จำนวน(?:เงิน)?|Amount)[^\d]{0,12}(\d{1,3}(?:,\d{3})*(?:\.\d{2}))/i) || text.match(/(\d{1,3}(?:,\d{3})*\.\d{2})/);
+          const tmM = text.match(/(\d{1,2}):(\d{2})/);
+          const memoM = text.match(/(?:บันทึกช่วยจำ|บันทึก|Memo)\s*[:：]?\s*([^\n]{1,100})/i);
+          const sufs = [...text.matchAll(/[xX*]-?(\d{4})/g)].map(m => m[1]);
+          const names = text.split('\n').map(l => l.trim()).filter(l => /^(นาย|นาง|นางสาว|น\.ส\.|บจก|หจก|ร้าน)/i.test(l));
+          parsed = {
+            date: todayStr(), time: tmM ? tmM[1].padStart(2, '0') + ':' + tmM[2] : '',
+            amount: amtM ? amtM[1].replace(/,/g, '') : '',
+            sender_name: names[0] || '', sender_bank: qrInfo?.bankCode || '', sender_suffix: sufs[0] || '',
+            receiver_name: names[1] || '', receiver_bank: '', receiver_suffix: sufs[1] || '',
+            memo: memoM ? memoM[1].trim() : ''
+          };
+        }
+
+        const sAcc = matchOwnAcc(parsed.sender_name, parsed.sender_suffix, parsed.sender_bank || qrInfo?.bankCode);
+        const rAcc = matchOwnAcc(parsed.receiver_name, parsed.receiver_suffix, parsed.receiver_bank);
+        const memoTrf = TRANSFER_KWS.some(k => String(parsed.memo || '').toLowerCase().includes(k));
+        const defAcc = state.accounts[0] ? String(state.accounts[0].id) : '';
+        const secAcc = state.accounts[1] ? String(state.accounts[1].id) : defAcc;
+
+        if ((sAcc && rAcc && sAcc.id !== rAcc.id) || (sAcc && memoTrf)) {
+          it.type = 'transfer'; it.accountId = String(sAcc.id); it.toAccountId = rAcc ? String(rAcc.id) : secAcc;
+          it.counterparty = parsed.receiver_name || (rAcc ? rAcc.name : '');
+          it.detMsg = 'ตรวจพบ: <strong>โอนระหว่างบัญชีตัวเอง</strong>';
+        } else if (!sAcc && rAcc) {
+          it.type = 'income'; it.accountId = String(rAcc.id); it.counterparty = parsed.sender_name || '';
+          it.detMsg = 'ตรวจพบ: <strong class="text-success">รายรับ (รับโอนเข้า)</strong>';
+        } else {
+          it.type = 'expense'; it.accountId = sAcc ? String(sAcc.id) : defAcc; it.counterparty = parsed.receiver_name || '';
+          it.detMsg = 'ตรวจพบ: <strong class="text-danger">รายจ่าย</strong> • แตะชิปหมวด 1 ทีได้เลย';
+        }
+        it.amount = parsed.amount ? String(parsed.amount).replace(/,/g, '') : '';
+        it.date = parsed.date || todayStr();
+        it.time = parsed.time || '';
+        it.note = parsed.memo || '';
+
+        const g = guessCategoryId(it.counterparty, it.type);
+        if (g) { it.categoryId = g.id; it.memLabel = g.by === 'memory' ? `จำได้จากครั้งก่อน (${g.hits}x) ✓` : 'เดาจากชื่อร้าน ✓'; }
+        it.status = it.amount ? 'ready' : 'error';
+      } catch (err) {
+        it.status = 'error';
+        it.detMsg = 'อ่านไม่สมบูรณ์ — กรอกยอดด้านขวาแล้วบันทึกได้เลย';
+      }
+      renderSlipQueueUI();
+      if (idx === state.activeSlipIdx) selectSlipItem(idx);
+    }
+
+    document.getElementById('slip-file').addEventListener('change', async e => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const start = state.slipQueue.length;
+      const defAcc = state.accounts[0] ? String(state.accounts[0].id) : '';
+      files.forEach(file => state.slipQueue.push({
+        file, previewUrl: URL.createObjectURL(file), status: 'pending',
+        transRef: '', type: 'expense', amount: '', date: todayStr(), time: '',
+        accountId: defAcc, toAccountId: defAcc, counterparty: '', note: '', categoryId: '', remember: true, memLabel: '', detMsg: '', dupMsg: ''
+      }));
+      e.target.value = '';
+      if (state.activeSlipIdx === -1) selectSlipItem(start); else renderSlipQueueUI();
+      if (state.isScanningSlips) return;
+      state.isScanningSlips = true;
+      const prog = document.getElementById('slip-progress');
+      while (true) {
+        const ni = state.slipQueue.findIndex(x => x.status === 'pending');
+        if (ni === -1) break;
+        prog.textContent = `กำลังอ่านสลิปใบที่ ${ni + 1} / ${state.slipQueue.length}...`;
+        prog.classList.remove('d-none');
+        await scanSlipItem(ni, false);
+      }
+      prog.classList.add('d-none');
+      state.isScanningSlips = false;
+      renderSlipQueueUI();
+    });
+
+    document.getElementById('btn-prev-slip').onclick = () => selectSlipItem(state.activeSlipIdx - 1);
+    document.getElementById('btn-next-slip').onclick = () => selectSlipItem(state.activeSlipIdx + 1);
+    document.getElementById('btn-reocr-offline').onclick = () => { if (state.activeSlipIdx >= 0) scanSlipItem(state.activeSlipIdx, true); };
+    document.getElementById('btn-clear-queue').onclick = () => {
+      state.slipQueue.forEach(i => URL.revokeObjectURL(i.previewUrl));
+      state.slipQueue = []; state.activeSlipIdx = -1;
+      document.getElementById('slip-preview-wrap').classList.add('d-none');
+      renderSlipQueueUI();
+    };
+
+    async function saveOneSlip(it, defer) {
+      return gasPost('tx_create', {
+        source: 'slip', type: it.type, amount: it.amount, transaction_date: it.date, transaction_time: it.time,
+        account_id: it.accountId, to_account_id: it.type === 'transfer' ? it.toAccountId : '',
+        category_id: (defer || it.type === 'transfer') ? '' : it.categoryId,
+        counterparty: it.counterparty, note: it.note, trans_ref: it.transRef,
+        remember_counterparty: !defer && it.remember && Boolean(it.categoryId)
+      });
+    }
+    async function saveActiveSlip(defer) {
+      syncFormToSlip();
+      const it = state.slipQueue[state.activeSlipIdx];
+      if (!it || !it.amount) { alert('กรุณากรอกจำนวนเงิน'); return; }
+      setLoading(true, 'กำลังบันทึกสลิป...');
+      try {
+        const res = await saveOneSlip(it, defer);
+        if (!res.ok) throw new Error(res.error);
+        it.status = 'saved';
+        await loadAllFromSheet(false);
+        const nxt = state.slipQueue.findIndex((x, i) => i > state.activeSlipIdx && x.status !== 'saved' && x.status !== 'duplicate');
+        if (nxt !== -1) selectSlipItem(nxt); else { renderSlipQueueUI(); selectSlipItem(state.activeSlipIdx); }
+      } catch (err) { alert(err.message); }
+      finally { setLoading(false); }
+    }
+    document.getElementById('slip-save-form').addEventListener('submit', e => { e.preventDefault(); saveActiveSlip(false); });
+    document.getElementById('btn-slip-defer').addEventListener('click', () => saveActiveSlip(true));
+    document.getElementById('btn-save-all-queue').addEventListener('click', async () => {
+      syncFormToSlip();
+      let ok = 0, dup = 0;
+      setLoading(true, 'กำลังบันทึกสลิปยกชุด...');
+      for (let i = 0; i < state.slipQueue.length; i++) {
+        const it = state.slipQueue[i];
+        if (!isSlipReady(it)) continue;
+        try {
+          const r = await saveOneSlip(it, false);
+          if (r.ok) { it.status = 'saved'; ok++; }
+          else if (r.duplicate) { it.status = 'duplicate'; dup++; }
+        } catch (_) {}
+        renderSlipQueueUI();
+      }
+      await loadAllFromSheet(false);
+      setLoading(false);
+      const box = document.getElementById('queue-batch-result');
+      box.innerHTML = `บันทึกสำเร็จ <strong>${ok}</strong> ใบ${dup ? ' • ข้ามซ้ำ ' + dup + ' ใบ' : ''}`;
+      box.classList.remove('d-none');
+    });
+
+    // ==================== STATEMENT & GMAIL IMPORT ====================
+    function showImpStatus(msg, isErr) {
+      const el = document.getElementById('imp-status');
+      el.textContent = msg;
+      el.className = 'alert py-2 px-3 small mb-0 ' + (isErr ? 'alert-danger' : 'alert-info');
+      el.classList.remove('d-none');
+    }
+    function normalizeDateStr(raw) {
+      const s = String(raw || '').trim();
+      let m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+      if (m) { let y = +m[1]; if (y > 2400) y -= 543; return `${y}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`; }
+      m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})/);
+      if (m) { let y = +m[3]; if (y < 100) y = y > 40 ? (2500 + y - 543) : (2000 + y); else if (y > 2400) y -= 543; return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; }
+      return '';
+    }
+    function parseNum(v) { const n = parseFloat(String(v ?? '').replace(/[^\d.-]/g, '')); return isNaN(n) ? 0 : n; }
+
+    async function parsePdfFile(file, pass) {
+      const buf = await file.arrayBuffer();
+      const pdf = await window.pdfjsLib.getDocument({ data: buf, password: pass || undefined }).promise;
+      const lines = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const byY = new Map();
+        for (const item of content.items) {
+          const y = Math.round(item.transform[5] / 3) * 3;
+          if (!byY.has(y)) byY.set(y, []);
+          byY.get(y).push({ x: item.transform[4], str: item.str });
+        }
+        [...byY.keys()].sort((a, b) => b - a).forEach(y => {
+          const line = byY.get(y).sort((a, b) => a.x - b.x).map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+          if (line) lines.push(line);
+        });
+      }
+      const out = [];
+      const rowRe = /^(\d{2}[\/-]\d{2}[\/-]\d{2,4})(?:\s+(\d{2}:\d{2}))?\s+(.+)$/;
+      let prevBal = null;
+      for (const line of lines) {
+        if (/^TOTAL\s+(AMOUNTS|ITEMS)|ยอดรวม/i.test(line)) continue;
+        if (/^NOTE\s*[:：]/i.test(line) && out.length > 0) {
+          const nt = line.replace(/^NOTE\s*[:：]\s*/i, '').trim();
+          if (nt && nt !== '-') out[out.length - 1].description = (out[out.length - 1].description + ' | ' + nt).slice(0, 150);
+          continue;
+        }
+        const m = line.match(rowRe);
+        if (!m) continue;
+        const date = normalizeDateStr(m[1]);
+        if (!date) continue;
+        const time = m[2] || '', rest = m[3];
+        const nums = [...rest.matchAll(/(?:^|\s)([+-]?\d{1,3}(?:,\d{3})*\.\d{2})(?=\s|$)/g)].map(x => x[1]);
+        if (!nums.length) continue;
+        if (/ยอดยกมา|ยอดยกไป|ยอดคงเหลือยกมา|balance\s*(brought|carried)\s*forward|beginning\s*balance|ending\s*balance|opening\s*balance/i.test(rest)) {
+          prevBal = parseNum(nums[nums.length - 1]);
+          continue;
+        }
+        const hasBal = nums.length >= 2;
+        const rawAmt = hasBal ? nums[nums.length - 2] : nums[0];
+        const curBal = hasBal ? parseNum(nums[nums.length - 1]) : null;
+        const amt = Math.abs(parseNum(rawAmt));
+        if (amt <= 0) continue;
+        const desc = rest.replace(/[+-]?\d{1,3}(?:,\d{3})*\.\d{2}/g, '').replace(/\s+/g, ' ').trim();
+        let isInc = false;
+        if (/\bX1\b/i.test(rest)) isInc = true;
+        else if (/\bX2\b/i.test(rest)) isInc = false;
+        else if (prevBal !== null && curBal !== null && Math.abs((curBal - prevBal) - amt) < 0.05) isInc = true;
+        else if (prevBal !== null && curBal !== null && Math.abs((prevBal - curBal) - amt) < 0.05) isInc = false;
+        else isInc = rawAmt.startsWith('+') || /รับโอน|ฝาก|เงินเข้า|เงินเดือน|ดอกเบี้ย|credit|deposit|receive|payroll|interest/i.test(desc);
+        if (curBal !== null) prevBal = curBal;
+        out.push({ date, time, type: isInc ? 'income' : 'expense', amount: amt.toFixed(2), description: desc });
+      }
+      return out;
+    }
+
+    async function parseSheetFile(file) {
+      const buf = await file.arrayBuffer();
+      const wb = window.XLSX.read(buf, { type: 'array' });
+      const mat = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false });
+      let hdr = -1, cols = { d: 0, t: -1, desc: 1, deb: -1, cre: -1, amt: -1 };
+      for (let i = 0; i < Math.min(mat.length, 30); i++) {
+        const r = (mat[i] || []).map(c => String(c || '').toLowerCase().trim());
+        const di = r.findIndex(c => /วันที่|date/.test(c));
+        if (di !== -1) {
+          hdr = i; cols.d = di;
+          cols.t = r.findIndex(c => /เวลา|time/.test(c));
+          cols.desc = r.findIndex(c => /รายการ|รายละเอียด|desc|detail|หมายเหตุ/.test(c));
+          cols.deb = r.findIndex(c => /ถอน|จ่าย|debit|withdraw|ออก/.test(c));
+          cols.cre = r.findIndex(c => /ฝาก|รับ|credit|deposit|เข้า/.test(c));
+          cols.amt = r.findIndex(c => /จำนวนเงิน|amount/.test(c));
+          break;
+        }
+      }
+      const out = [];
+      for (let i = hdr + 1; i < mat.length; i++) {
+        const r = mat[i] || [];
+        const date = normalizeDateStr(r[cols.d]);
+        if (!date) continue;
+        const time = cols.t >= 0 ? String(r[cols.t] || '').slice(0, 5) : '';
+        const desc = cols.desc >= 0 ? String(r[cols.desc] || '').trim() : '';
+        let type = '', amt = 0;
+        if (cols.deb >= 0 || cols.cre >= 0) {
+          const deb = cols.deb >= 0 ? Math.abs(parseNum(r[cols.deb])) : 0;
+          const cre = cols.cre >= 0 ? Math.abs(parseNum(r[cols.cre])) : 0;
+          if (cre > 0) { type = 'income'; amt = cre; } else if (deb > 0) { type = 'expense'; amt = deb; }
+        } else if (cols.amt >= 0) {
+          const v = parseNum(r[cols.amt]);
+          if (v !== 0) { type = v > 0 ? 'income' : 'expense'; amt = Math.abs(v); }
+        }
+        if (type && amt > 0) out.push({ date, time, type, amount: amt.toFixed(2), description: desc });
+      }
+      return out;
+    }
+
+    function reconcileRowsLocally(rawRows, filename, fromGmail) {
+      const accId = Number(document.getElementById('imp-account').value);
+      state.impFilename = filename;
+      state.impFromGmail = fromGmail;
+
+      state.impRows = rawRows.map(r => {
+        const amtStr = Number(r.amount).toFixed(2);
+        const ref = String(r.trans_ref || '');
+        const byRef = ref ? state.transactions.find(t => String(t.trans_ref || '') === ref) : null;
+        const byMatch = byRef || state.transactions.find(t =>
+          (Number(t.account_id) === accId || (t.type === 'transfer' && Number(t.to_account_id) === accId))
+          && String(t.transaction_date) === r.date
+          && Number(t.amount).toFixed(2) === amtStr
+          && (t.type === r.type || t.type === 'transfer')
+        );
+        const g = !byMatch ? guessCategoryId(r.description, r.type) : '';
+        return {
+          date: r.date, time: r.time || '', type: r.type, amount: amtStr,
+          description: String(r.description || '').slice(0, 150),
+          trans_ref: ref, msg_id: r.msg_id || '',
+          status: byMatch ? 'matched' : 'new',
+          matched_tx_id: byMatch ? byMatch.id : null,
+          category_id: g ? g.id : '',
+          selected: !byMatch
+        };
+      });
+      renderImpPreview();
+    }
+
+    function renderImpPreview() {
+      document.getElementById('imp-empty').classList.add('d-none');
+      document.getElementById('imp-preview-wrap').classList.remove('d-none');
+      const tbody = document.getElementById('imp-tbody');
+      tbody.innerHTML = '';
+      let nCnt = 0, mCnt = 0;
+      state.impRows.forEach((r, i) => {
+        if (r.status === 'matched') mCnt++; else nCnt++;
+        const tr = document.createElement('tr');
+        if (r.status === 'matched') tr.className = 'table-warning opacity-75';
+        const cats = state.categories.filter(c => c.type === r.type);
+        const opts = '<option value="">(รอจัดหมวด)</option>' + cats.map(c => `<option value="${c.id}" ${String(r.category_id) === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+        tr.innerHTML = `
+          <td><input type="checkbox" class="imp-chk" data-i="${i}" ${r.selected ? 'checked' : ''} ${r.status === 'matched' ? 'disabled' : ''}></td>
+          <td class="text-nowrap">${esc(r.date)}${r.time ? '<br><span class="text-muted">' + esc(r.time) + '</span>' : ''}</td>
+          <td>${esc(r.description)}</td>
+          <td class="text-end fw-semibold tabular-nums ${r.type === 'income' ? 'text-success' : 'text-danger'}">${r.type === 'income' ? '+' : '-'}${money(r.amount)}</td>
+          <td>${r.status === 'matched' ? `<span class="badge text-bg-warning text-dark">ซ้ำกับรายการ #${r.matched_tx_id}</span>` : `<select class="form-select form-select-sm imp-cat" data-i="${i}">${opts}</select>`}</td>`;
+        tbody.appendChild(tr);
+      });
+      document.getElementById('imp-summary-badge').textContent = `ทั้งหมด ${state.impRows.length} • ใหม่ ${nCnt} • ซ้ำ ${mCnt}`;
+      const updHint = () => {
+        const sel = state.impRows.filter(x => x.status === 'new' && x.selected).length;
+        document.getElementById('imp-commit-hint').textContent = `จะเพิ่มรายการใหม่ ${sel} รายการ (ข้ามซ้ำ ${mCnt} รายการ)`;
+      };
+      updHint();
+      tbody.querySelectorAll('.imp-chk').forEach(c => c.addEventListener('change', () => { state.impRows[+c.dataset.i].selected = c.checked; updHint(); }));
+      tbody.querySelectorAll('.imp-cat').forEach(s => s.addEventListener('change', () => { state.impRows[+s.dataset.i].category_id = s.value; }));
+    }
+
+    document.getElementById('imp-check-all').addEventListener('change', e => {
+      state.impRows.forEach(r => { if (r.status === 'new') r.selected = e.target.checked; });
+      renderImpPreview();
+    });
+
+    async function handleImpFile(file) {
+      state.lastImpFile = file;
+      const reparse = document.getElementById('btn-reparse-file');
+      reparse.classList.add('d-none');
+      showImpStatus('กำลังอ่านไฟล์ ' + file.name + '...', false);
+      try {
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const rows = ext === 'pdf'
+          ? await parsePdfFile(file, document.getElementById('imp-pdf-pass').value)
+          : await parseSheetFile(file);
+        if (!rows.length) { showImpStatus('ไม่พบรายการในไฟล์นี้', true); return; }
+        reconcileRowsLocally(rows, file.name, false);
+        document.getElementById('imp-status').classList.add('d-none');
+      } catch (err) {
+        const msg = String(err?.message || err);
+        if (/password/i.test(msg) || err?.name === 'PasswordException') {
+          reparse.classList.remove('d-none');
+          document.getElementById('imp-pdf-pass').focus();
+          showImpStatus('ไฟล์ PDF ติดรหัสผ่าน — กรอกรหัสผ่านด้านบนแล้วกด "อ่านไฟล์อีกครั้ง"', true);
+        } else showImpStatus('อ่านไฟล์ไม่สำเร็จ: ' + msg, true);
+      }
+    }
+    document.getElementById('imp-file').addEventListener('change', e => { if (e.target.files[0]) handleImpFile(e.target.files[0]); });
+    document.getElementById('btn-reparse-file').addEventListener('click', () => { if (state.lastImpFile) handleImpFile(state.lastImpFile); });
+
+    document.getElementById('btn-gmail-sync').addEventListener('click', async () => {
+      const days = document.getElementById('gmail-days').value;
+      const inc = document.getElementById('gmail-include-synced').checked ? '1' : '0';
+      showImpStatus('กำลังอ่านอีเมลธนาคารจาก Gmail...', false);
+      try {
+        const json = await gasGet('gmail_fetch', { days, include_synced: inc });
+        if (!json.ok) throw new Error(json.error);
+        if (!json.rows || !json.rows.length) { showImpStatus('ไม่พบเมลแจ้งเตือนธนาคารใหม่ในช่วงที่เลือก', false); return; }
+        reconcileRowsLocally(json.rows, 'gmail_sync_' + todayStr(), true);
+        if (json.debug?.has_more) showImpStatus(`ดึงชุดแรกมาแล้ว ${json.rows.length} รายการ และยังมีเมลเก่ากว่านี้ — กดยืนยันแล้วดึงซ้ำต่อได้ครับ`, false);
+        else document.getElementById('imp-status').classList.add('d-none');
+      } catch (err) { showImpStatus('ดึงจาก Gmail ไม่สำเร็จ: ' + err.message, true); }
+    });
+
+    document.getElementById('btn-parse-paste').addEventListener('click', () => {
+      const txt = document.getElementById('imp-paste').value;
+      const rows = [];
+      for (const line of txt.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const dm = line.match(/(\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}|\d{4}-\d{2}-\d{2})/);
+        const tm = line.match(/(\d{1,2}:\d{2})/);
+        const am = line.match(/([+-])?\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)/g) || [];
+        let amt = 0, rawA = '';
+        for (const tok of am) {
+          const c = tok.replace(/\s+/g, '');
+          if (/^\d{4}$/.test(c)) continue;
+          const v = Math.abs(parseNum(c));
+          if (v > 0) { amt = v; rawA = c; break; }
+        }
+        if (!amt) continue;
+        const isInc = rawA.startsWith('+') || /เงินเข้า|รับโอน|ฝาก|เงินเดือน|ดอกเบี้ย/i.test(line);
+        const isExp = rawA.startsWith('-') || /เงินออก|โอนออก|ถอน|ชำระ|จ่าย/i.test(line);
+        rows.push({ date: dm ? (normalizeDateStr(dm[1]) || todayStr()) : todayStr(), time: tm ? tm[1].padStart(5,'0') : '', type: isInc && !isExp ? 'income' : 'expense', amount: amt.toFixed(2), description: line.trim().slice(0, 140) });
+      }
+      if (!rows.length) { showImpStatus('ไม่พบตัวเลขยอดเงินในข้อความที่วาง', true); return; }
+      reconcileRowsLocally(rows, 'paste_' + todayStr(), false);
+    });
+
+    document.getElementById('btn-imp-commit').addEventListener('click', async () => {
+      const accSel = document.getElementById('imp-account');
+      setLoading(true, 'กำลังบันทึกลง Google Sheets...');
+      try {
+        const res = await gasPost('import_commit', {
+          account_id: Number(accSel.value),
+          bank_code: accSel.options[accSel.selectedIndex]?.dataset?.bank || 'OTHER',
+          filename: state.impFilename,
+          rows: state.impRows
+        });
+        if (!res.ok) throw new Error(res.error);
+        if (state.impFromGmail && res.synced_msg_ids?.length) {
+          try { await gasPost('gmail_mark_synced', { ids: res.synced_msg_ids }); } catch (_) {}
+        }
+        alert(`นำเข้าสำเร็จ: เพิ่มใหม่ ${res.inserted} รายการ, ข้ามซ้ำ ${res.matched} รายการ`);
+        document.getElementById('imp-preview-wrap').classList.add('d-none');
+        document.getElementById('imp-empty').classList.remove('d-none');
+        await loadAllFromSheet(false);
+      } catch (err) { alert('นำเข้าไม่สำเร็จ: ' + err.message); }
+      finally { setLoading(false); }
+    });
+
+    function renderImportBatches() {
+      const list = document.getElementById('imp-batches-list');
+      if (!state.import_batches.length) {
+        list.innerHTML = '<div class="list-group-item text-muted text-center py-3">ยังไม่มีประวัตินำเข้า</div>';
+        return;
+      }
+      list.innerHTML = state.import_batches.slice().reverse().slice(0, 15).map(b => {
+        const acc = getAccountById(b.account_id);
+        return `<div class="list-group-item d-flex justify-content-between align-items-center gap-2"><div class="min-w-0"><div class="fw-semibold text-truncate">${esc(b.filename)}</div><div class="text-muted">${esc(acc ? acc.name : '-')} • เพิ่ม ${b.inserted_rows} • ซ้ำ ${b.matched_rows}</div></div><button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" onclick="rollbackBatch(${b.id})">Rollback</button></div>`;
+      }).join('');
+    }
+    window.rollbackBatch = async function (batchId) {
+      if (!confirm('ยกเลิกชุดนำเข้า #' + batchId + ' และลบรายการในชุดนี้ทั้งหมด?')) return;
+      setLoading(true, 'กำลัง Rollback...');
+      try {
+        const res = await gasPost('import_rollback', { batch_id: batchId });
+        if (!res.ok) throw new Error(res.error);
+        await loadAllFromSheet(false);
+      } catch (err) { alert(err.message); }
+      finally { setLoading(false); }
+    };
+
+    // Auto-Match Transfers
+    function scanTransferPairs(yearFilter) {
+      const usedOut = new Set(), usedIn = new Set(), pairs = [];
+      const outs = state.transactions.filter(t => t.type === 'expense' && t.account_id && (!yearFilter || String(t.transaction_date).startsWith(yearFilter)));
+      const ins = state.transactions.filter(t => t.type === 'income' && t.account_id && (!yearFilter || String(t.transaction_date).startsWith(yearFilter)));
+      for (const o of outs) {
+        const a1 = getAccountById(o.account_id);
+        if (!a1 || a1.bank_code === 'CASH') continue;
+        for (const i of ins) {
+          if (usedIn.has(i.id) || Number(o.account_id) === Number(i.account_id)) continue;
+          const a2 = getAccountById(i.account_id);
+          if (!a2 || a2.bank_code === 'CASH') continue;
+          if (o.transaction_date === i.transaction_date && Number(o.amount).toFixed(2) === Number(i.amount).toFixed(2)) {
+            usedOut.add(o.id); usedIn.add(i.id);
+            pairs.push({ out_id: o.id, in_id: i.id, date: o.transaction_date, amount: Number(o.amount), from_bank: a1.bank_code, to_bank: a2.bank_code });
+            break;
+          }
+        }
+      }
+      return pairs;
+    }
+    document.getElementById('btn-imp-match-transfers').addEventListener('click', async () => {
+      const pairs = scanTransferPairs('');
+      const el = document.getElementById('imp-match-result');
+      el.classList.remove('d-none');
+      if (!pairs.length) { el.className = 'small text-success'; el.textContent = 'ไม่พบคู่โอนระหว่างบัญชีที่ตกหล่น (ข้อมูลสะอาดแล้ว ✓)'; return; }
+      const sum = pairs.reduce((s, p) => s + p.amount, 0);
+      if (!confirm(`พบคู่โอนระหว่างบัญชีตัวเอง ${pairs.length} คู่ (รวม ${money(sum)} ฿)\nรวมเป็น transfer เลยหรือไม่?`)) return;
+      setLoading(true, 'กำลังรวมคู่โอน...');
+      try {
+        const res = await gasPost('match_transfers', { pairs });
+        if (!res.ok) throw new Error(res.error);
+        alert(`รวมคู่โอนระหว่างบัญชีสำเร็จ ${res.merged} คู่!`);
+        await loadAllFromSheet(false);
+      } catch (err) { alert(err.message); }
+      finally { setLoading(false); }
+    });
+
+    // ==================== TAX SUMMARY (มาตรา 3 สัตตรส) ====================
+    window.renderTax = function () {
+      const yearsSet = new Set([todayStr().slice(0, 4)]);
+      state.transactions.forEach(t => { const y = String(t.transaction_date || '').slice(0, 4); if (/^\d{4}$/.test(y)) yearsSet.add(y); });
+      const years = [...yearsSet].sort().reverse();
+      const sel = document.getElementById('tax-year-sel');
+      const curSel = sel.value && years.includes(sel.value) ? sel.value : years[0];
+      sel.innerHTML = years.map(y => `<option value="${y}" ${y === curSel ? 'selected' : ''}>พ.ศ. ${+y + 543} (${y})</option>`).join('');
+      const year = sel.value;
+
+      const yTx = state.transactions.filter(t => String(t.transaction_date || '').startsWith(year));
+      const byBank = {};
+      yTx.forEach(t => {
+        const amt = Number(t.amount || 0);
+        if (t.type === 'income') {
+          const a = getAccountById(t.account_id);
+          if (a && a.bank_code !== 'CASH') {
+            const b = a.bank_code;
+            if (!byBank[b]) byBank[b] = { code: b, incCnt: 0, trfCnt: 0, total: 0 };
+            byBank[b].incCnt++; byBank[b].total += amt;
+          }
+        } else if (t.type === 'transfer' && t.to_account_id) {
+          const a = getAccountById(t.to_account_id);
+          if (a && a.bank_code !== 'CASH') {
+            const b = a.bank_code;
+            if (!byBank[b]) byBank[b] = { code: b, incCnt: 0, trfCnt: 0, total: 0 };
+            byBank[b].trfCnt++; byBank[b].total += amt;
+          }
+        }
+      });
+
+      const epRow = document.getElementById('tax-epayment-row');
+      const bankList = Object.values(byBank);
+      if (!bankList.length) {
+        epRow.innerHTML = '<div class="col-12 text-muted text-center py-3">ยังไม่มีรายการเงินเข้าผ่านธนาคารในปีนี้</div>';
+      } else {
+        epRow.innerHTML = bankList.map(b => {
+          const cnt = b.incCnt + b.trfCnt;
+          const p400 = Math.min(100, Math.round((cnt / 400) * 100));
+          const p2m = Math.min(100, Math.round((b.total / 2000000) * 100));
+          const p3k = Math.min(100, Math.round((cnt / 3000) * 100));
+          const hit = cnt >= 3000 || (cnt >= 400 && b.total >= 2000000);
+          const near = !hit && (p400 >= 75 || p2m >= 75 || p3k >= 75);
+          const bar = hit ? 'bg-danger' : near ? 'bg-warning' : 'bg-success';
+          const bdg = hit ? 'text-bg-danger' : near ? 'text-bg-warning text-dark' : 'text-bg-success';
+          const txt = hit ? 'เข้าเกณฑ์รายงานธนาคาร!' : near ? 'ใกล้เกณฑ์' : 'ยังไม่เข้าเกณฑ์ ✓';
+          return `<div class="col-md-6"><div class="p-3 rounded-3 bg-light border h-100 vstack gap-2">
+            <div class="d-flex justify-content-between align-items-center"><span class="fw-bold">${esc(BANK_LABELS[b.code] || b.code)}</span><span class="badge ${bdg}">${txt}</span></div>
+            <div class="text-muted">เงินเข้าทั้งหมด <strong>${cnt} ครั้ง</strong> (รายรับ ${b.incCnt} + โอนบัญชีตัวเอง ${b.trfCnt})</div>
+            <div><div class="d-flex justify-content-between"><span>เกณฑ์ 400 ครั้ง</span><span class="tabular-nums fw-semibold">${cnt} / 400 (${p400}%)</span></div><div class="progress mt-1" style="height:6px;"><div class="progress-bar ${bar}" style="width:${p400}%"></div></div></div>
+            <div><div class="d-flex justify-content-between"><span>เกณฑ์ 2,000,000 ฿</span><span class="tabular-nums fw-semibold">${money(b.total)} ฿ (${p2m}%)</span></div><div class="progress mt-1" style="height:6px;"><div class="progress-bar ${bar}" style="width:${p2m}%"></div></div></div>
+            <div class="text-muted">เกณฑ์ 3,000 ครั้ง: ${cnt} / 3,000 (${p3k}%)</div>
+          </div></div>`;
+        }).join('');
+      }
+
+      // Reconciliation A - B - C = D
+      let taxSum = 0, nonTaxSum = 0, trfSum = 0, expSum = 0;
+      const catMap = {}, trfs = [];
+      yTx.forEach(t => {
+        const amt = Number(t.amount || 0);
+        if (t.type === 'transfer') { trfSum += amt; trfs.push(t); }
+        else if (t.type === 'expense') { expSum += amt; }
+        else if (t.type === 'income') {
+          const cat = getCategoryById(t.category_id);
+          const cname = cat ? cat.name : 'ยังไม่จัดหมวด';
+          if (isNonTaxableCat(cname)) nonTaxSum += amt;
+          else {
+            taxSum += amt;
+            if (!catMap[cname]) catMap[cname] = { name: cname, color: cat ? cat.color : '#ffc107', cnt: 0, total: 0 };
+            catMap[cname].cnt++; catMap[cname].total += amt;
+          }
+        }
+      });
+
+      document.getElementById('tax-a').textContent = money(taxSum + nonTaxSum + trfSum) + ' ฿';
+      document.getElementById('tax-b').textContent = '-' + money(trfSum) + ' ฿';
+      document.getElementById('tax-c').textContent = '-' + money(nonTaxSum) + ' ฿';
+      document.getElementById('tax-d').textContent = money(taxSum) + ' ฿';
+      document.getElementById('tax-trf-cnt').textContent = trfs.length;
+      document.getElementById('tax-exp-sub').textContent = `รายจ่ายจริงทั้งปี: ${money(expSum)} ฿`;
+      document.getElementById('tax-trf-list').innerHTML = trfs.length
+        ? trfs.map(tr => `<div class="d-flex justify-content-between py-1 border-bottom gap-2"><span class="text-truncate">${esc(tr.transaction_date)} • <strong>${esc(getAccountById(tr.account_id)?.bank_code || '?')} → ${esc(getAccountById(tr.to_account_id)?.bank_code || '?')}</strong> ${esc(tr.counterparty || '')}</span><span class="tabular-nums flex-shrink-0">${money(tr.amount)}</span></div>`).join('')
+        : '<div class="text-muted">ไม่มีรายการโอนย้ายในปีนี้</div>';
+      document.getElementById('tax-cat-list').innerHTML = Object.values(catMap).sort((a, b) => b.total - a.total).map(c =>
+        `<div class="d-flex justify-content-between p-2 rounded bg-light"><span><span class="d-inline-block rounded-circle me-1" style="width:8px;height:8px;background:${esc(c.color)}"></span>${esc(c.name)} (${c.cnt})</span><strong class="tabular-nums">${money(c.total)} ฿</strong></div>`
+      ).join('') || '<div class="text-muted">ยังไม่มีรายรับ</div>';
+    };
+
+    window.exportTaxCsv = function (mode) {
+      const year = document.getElementById('tax-year-sel').value;
+      const yTx = state.transactions.filter(t => String(t.transaction_date || '').startsWith(year)).sort((a, b) => String(a.transaction_date).localeCompare(String(b.transaction_date)));
+      const csvEsc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const lines = [];
+      if (mode === 'transfers') {
+        lines.push(['วันที่', 'เวลา', 'จากธนาคาร', 'เข้าธนาคาร', 'จำนวนเงิน', 'รายละเอียด', 'หมายเหตุ'].map(csvEsc).join(','));
+        yTx.filter(t => t.type === 'transfer').forEach(t => lines.push([t.transaction_date, t.transaction_time, getAccountById(t.account_id)?.bank_code, getAccountById(t.to_account_id)?.bank_code, t.amount, t.counterparty, t.note].map(csvEsc).join(',')));
+      } else if (mode === 'inflow') {
+        lines.push(['วันที่', 'เวลา', 'ธนาคารที่รับเงิน', 'สถานะชี้แจงสรรพากร', 'หมวดหมู่', 'จำนวนเงินเข้า', 'รายละเอียด', 'หมายเหตุ'].map(csvEsc).join(','));
+        yTx.filter(t => t.type === 'income' || (t.type === 'transfer' && t.to_account_id)).forEach(t => {
+          const cat = getCategoryById(t.category_id);
+          const bank = t.type === 'transfer' ? getAccountById(t.to_account_id)?.bank_code : getAccountById(t.account_id)?.bank_code;
+          const reason = t.type === 'transfer' ? 'โอนระหว่างบัญชีตัวเอง — ไม่ใช่เงินได้' : (cat && isNonTaxableCat(cat.name) ? 'ไม่ใช่เงินได้' : 'เงินได้พึงประเมิน');
+          lines.push([t.transaction_date, t.transaction_time, bank, reason, t.type === 'transfer' ? 'โอนย้ายบัญชี' : (cat ? cat.name : 'ยังไม่จัดหมวด'), t.amount, t.counterparty, t.note].map(csvEsc).join(','));
+        });
+      } else {
+        lines.push(['วันที่', 'เวลา', 'ประเภท', 'ธนาคารต้นทาง', 'ธนาคารปลายทาง', 'หมวดหมู่', 'จำนวนเงิน', 'รายละเอียด', 'หมายเหตุ', 'แหล่งข้อมูล', 'Ref'].map(csvEsc).join(','));
+        yTx.forEach(t => lines.push([t.transaction_date, t.transaction_time, t.type, getAccountById(t.account_id)?.bank_code, getAccountById(t.to_account_id)?.bank_code, getCategoryById(t.category_id)?.name || '', t.amount, t.counterparty, t.note, t.source, t.trans_ref].map(csvEsc).join(',')));
+      }
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `learn_tax_${year}_${mode}.csv`;
+      a.click();
+    };
+
+    // ==================== SETTINGS ====================
+    function renderSettings() {
+      const cfg = getCfg();
+      document.getElementById('cfg-url').value = cfg.url;
+      document.getElementById('cfg-token').value = cfg.token;
+      document.getElementById('cfg-gemini').value = cfg.gemini;
+      document.getElementById('pin-cfg-status').textContent = localStorage.getItem(LS.pinHash) ? 'เปิดใช้งานล็อก PIN บนเครื่องนี้แล้ว' : 'ยังไม่ได้ตั้ง PIN';
+      document.getElementById('btn-lock-now').classList.toggle('d-none', !localStorage.getItem(LS.pinHash));
+
+      // Accounts list
+      const accWrap = document.getElementById('settings-accounts-list');
+      accWrap.innerHTML = state.accounts.map(a => `
+        <div class="p-2 border rounded-3 bg-light row g-2 align-items-end">
+          <div class="col-6"><label class="text-muted">ชื่อบัญชี</label><input type="text" class="form-control form-control-sm acc-n" data-id="${a.id}" value="${esc(a.name)}" /></div>
+          <div class="col-3"><label class="text-muted">เลขท้าย</label><input type="text" class="form-control form-control-sm acc-s" data-id="${a.id}" value="${esc(a.account_suffix || '')}" /></div>
+          <div class="col-3"><label class="text-muted">ยอดยกมา</label><input type="text" class="form-control form-control-sm acc-o" data-id="${a.id}" value="${esc(a.opening_balance || 0)}" /></div>
+          <div class="col-9"><input type="text" class="form-control form-control-sm acc-a" data-id="${a.id}" value="${esc(a.owner_aliases || '')}" placeholder="ชื่อบนสลิป คั่นด้วย ," /></div>
+          <div class="col-3"><button type="button" class="btn btn-sm btn-primary w-100" onclick="saveAccountRow(${a.id}, '${esc(a.bank_code)}')">บันทึก</button></div>
+        </div>`).join('');
+
+      // Categories
+      document.getElementById('settings-cat-list').innerHTML = state.categories.map(c =>
+        `<span class="badge rounded-pill d-inline-flex align-items-center gap-1 py-1 px-2" style="background:${esc(c.color || '#6c757d')}">${c.type === 'income' ? '+' : '-'} ${esc(c.name)} <button type="button" class="btn-close btn-close-white" style="font-size:0.55rem;" onclick="delCategory(${c.id})"></button></span>`
+      ).join('');
+
+      // Counterparty rules
+      document.getElementById('settings-cp-list').innerHTML = state.counterparty_rules.length
+        ? state.counterparty_rules.map(r => {
+            const c = getCategoryById(r.default_category_id);
+            return `<div class="d-flex justify-content-between align-items-center p-1 px-2 rounded bg-light"><span><strong>${esc(r.counterparty_pattern)}</strong> → ${esc(c ? c.name : '-')} (${r.hit_count}x)</span><button type="button" class="btn btn-link btn-sm text-danger p-0" onclick="delCpRule(${r.id})">ลบ</button></div>`;
+          }).join('')
+        : '<div class="text-muted">ยังไม่มี</div>';
+    }
+
+    document.getElementById('btn-cfg-save').onclick = async () => {
+      localStorage.setItem(LS.url, document.getElementById('cfg-url').value.trim());
+      localStorage.setItem(LS.token, document.getElementById('cfg-token').value.trim());
+      document.getElementById('cfg-status').innerHTML = '<span class="text-success">บันทึกแล้ว กำลังโหลดข้อมูล...</span>';
+      await loadAllFromSheet(true);
+      document.getElementById('cfg-status').innerHTML = `<span class="text-success fw-semibold">เชื่อมต่อ & โหลดข้อมูลสำเร็จ (${state.transactions.length} รายการ) ✓</span>`;
+    };
+    document.getElementById('btn-cfg-test').onclick = async () => {
+      localStorage.setItem(LS.url, document.getElementById('cfg-url').value.trim());
+      localStorage.setItem(LS.token, document.getElementById('cfg-token').value.trim());
+      const st = document.getElementById('cfg-status');
+      st.innerHTML = '<span class="text-primary">กำลังทดสอบเชื่อมต่อ...</span>';
+      try {
+        const j = await gasGet('ping');
+        if (!j.ok) throw new Error(j.error);
+        st.innerHTML = `<span class="text-success fw-semibold">${esc(j.message)} • Sheet: ${esc(j.sheet)} ✓</span>`;
+      } catch (e) { st.innerHTML = `<span class="text-danger">ไม่สำเร็จ: ${esc(e.message)}</span>`; }
+    };
+    document.getElementById('btn-cfg-copy-bundle').onclick = async () => {
+      const bundle = btoa(unescape(encodeURIComponent(JSON.stringify(getCfg()))));
+      try { await navigator.clipboard.writeText(bundle); alert('คัดลอกชุดตั้งค่าแล้ว ส่งเข้าแชตตัวเองแล้วเอาไปวางบนมือถือได้เลย'); }
+      catch (_) { prompt('คัดลอกข้อความนี้ไปวางบนมือถือ:', bundle); }
+    };
+    document.getElementById('btn-cfg-apply-bundle').onclick = async () => {
+      try {
+        const obj = JSON.parse(decodeURIComponent(escape(atob(document.getElementById('cfg-paste-bundle').value.trim()))));
+        if (obj.url) localStorage.setItem(LS.url, obj.url);
+        if (obj.token) localStorage.setItem(LS.token, obj.token);
+        if (obj.gemini) localStorage.setItem(LS.gemini, obj.gemini);
+        renderSettings();
+        await loadAllFromSheet(true);
+        alert('นำเข้าตั้งค่าและซิงก์ข้อมูลสำเร็จ!');
+      } catch (_) { alert('ข้อความตั้งค่าไม่ถูกต้อง'); }
+    };
+
+    document.getElementById('seed-json-file').addEventListener('change', async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      if (!confirm('นำเข้าข้อมูลจากไฟล์ Backup JSON นี้ขึ้น Google Sheets (จะเขียนทับข้อมูลเดิมใน Sheet)?')) { e.target.value = ''; return; }
+      const st = document.getElementById('seed-json-status');
+      st.textContent = 'กำลังอัปโหลดข้อมูลขึ้น Google Sheets...';
+      setLoading(true, 'กำลังย้ายข้อมูลขึ้น Google Sheets...');
+      try {
+        const data = JSON.parse(await f.text());
+        const res = await gasPost('seed_import', data);
+        if (!res.ok) throw new Error(res.error);
+        st.innerHTML = `<span class="text-success fw-semibold">ย้ายข้อมูลสำเร็จ! (รายการ: ${res.counts?.transactions || 0}, บัญชี: ${res.counts?.accounts || 0}, หมวด: ${res.counts?.categories || 0}) ✓</span>`;
+        await loadAllFromSheet(false);
+      } catch (err) { st.innerHTML = `<span class="text-danger">ไม่สำเร็จ: ${esc(err.message)}</span>`; }
+      finally { setLoading(false); e.target.value = ''; }
+    });
+
+    document.getElementById('btn-pin-save').onclick = async () => {
+      const p = document.getElementById('cfg-pin').value.replace(/\D+/g, '');
+      if (p.length !== 6) { alert('กรุณากรอกตัวเลข 6 หลัก'); return; }
+      localStorage.setItem(LS.pinHash, await sha256('learn_pin_' + p));
+      document.getElementById('cfg-pin').value = '';
+      renderSettings();
+      alert('ตั้ง PIN 6 หลักสำหรับเครื่องนี้แล้ว');
+    };
+    document.getElementById('btn-pin-clear').onclick = () => { localStorage.removeItem(LS.pinHash); renderSettings(); };
+    document.getElementById('btn-gemini-save').onclick = () => { localStorage.setItem(LS.gemini, document.getElementById('cfg-gemini').value.trim()); document.getElementById('gemini-cfg-status').textContent = 'บันทึก Gemini Key แล้ว'; updateOcrBadge(); };
+    document.getElementById('btn-gemini-clear').onclick = () => { localStorage.removeItem(LS.gemini); document.getElementById('cfg-gemini').value = ''; document.getElementById('gemini-cfg-status').textContent = 'ล้าง Key แล้ว'; updateOcrBadge(); };
+
+    window.saveAccountRow = async function (id, bankCode) {
+      setLoading(true, 'กำลังบันทึกบัญชี...');
+      try {
+        const res = await gasPost('account_save', {
+          id, bank_code: bankCode,
+          name: document.querySelector(`.acc-n[data-id="${id}"]`).value,
+          account_suffix: document.querySelector(`.acc-s[data-id="${id}"]`).value,
+          opening_balance: document.querySelector(`.acc-o[data-id="${id}"]`).value,
+          owner_aliases: document.querySelector(`.acc-a[data-id="${id}"]`).value
+        });
+        if (!res.ok) throw new Error(res.error);
+        await loadAllFromSheet(false);
+      } catch (err) { alert(err.message); }
+      finally { setLoading(false); }
+    };
+    document.getElementById('add-account-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      setLoading(true, 'กำลังเพิ่มบัญชี...');
+      try {
+        const res = await gasPost('account_save', Object.fromEntries(fd.entries()));
+        if (!res.ok) throw new Error(res.error);
+        e.target.reset();
+        await loadAllFromSheet(false);
+      } catch (err) { alert(err.message); }
+      finally { setLoading(false); }
+    });
+    document.getElementById('add-cat-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      setLoading(true, 'กำลังเพิ่มหมวด...');
+      try {
+        const res = await gasPost('category_save', Object.fromEntries(fd.entries()));
+        if (!res.ok) throw new Error(res.error);
+        e.target.reset();
+        await loadAllFromSheet(false);
+      } catch (err) { alert(err.message); }
+      finally { setLoading(false); }
+    });
+    window.delCategory = async function (id) {
+      if (!confirm('ลบหมวดหมู่นี้?')) return;
+      setLoading(true, 'กำลังลบ...');
+      await gasPost('category_delete', { id });
+      await loadAllFromSheet(false);
+      setLoading(false);
+    };
+    window.delCpRule = async function (id) {
+      setLoading(true, 'กำลังลบ...');
+      await gasPost('cp_rule_delete', { id });
+      await loadAllFromSheet(false);
+      setLoading(false);
+    };
+
+    // ==================== BOOT ====================
+    if (localStorage.getItem(LS.pinHash)) lockAppNow();
+    loadLocalCache();
+    renderEverything();
+    if (getCfg().url && getCfg().token) {
+      loadAllFromSheet(false);
+    } else {
+      document.getElementById('setup-needed-banner').classList.remove('d-none');
+    }
+  })();
+  </script>
+</body>
+</html>
